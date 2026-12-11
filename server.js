@@ -86,9 +86,20 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
+    const reply =
+      data.output_text ||
+      (Array.isArray(data.steps)
+        ? data.steps
+            .filter((step) => step.type === "model_output")
+            .flatMap((step) => step.content || [])
+            .filter((item) => item.type === "text")
+            .map((item) => item.text || "")
+            .join("\n")
+        : "");
+
     res.json({
       app: "AURA AI",
-      reply: data.output_text || "No response received."
+      reply: reply || "No response received."
     });
 
   } catch (error) {
