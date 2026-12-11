@@ -30,6 +30,43 @@ app.get("/", (req, res) => {
   });
 });
 
+app.get("/test", (req, res) => {
+  res.type("html").send(`<!doctype html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURA AI Test</title>
+<style>
+body{font-family:Arial,sans-serif;background:#101827;color:#fff;padding:22px;max-width:650px;margin:auto}
+h2{color:#9bbcff}textarea{width:100%;min-height:110px;padding:12px;box-sizing:border-box;border-radius:10px;font-size:16px}
+button{margin-top:12px;padding:12px 22px;border:0;border-radius:9px;background:#4778e8;color:white;font-size:16px}
+#reply{white-space:pre-wrap;background:#1d293b;padding:14px;border-radius:10px;margin-top:18px;min-height:60px}
+</style>
+</head>
+<body>
+<h2>AURA AI — Test Chat</h2>
+<p>Type a message to check the Gemini connection.</p>
+<textarea id="message" placeholder="Namaste AURA, introduce yourself."></textarea>
+<br><button id="send">Send</button>
+<div id="reply">AURA's reply will appear here.</div>
+<script>
+const send=document.getElementById("send");
+send.addEventListener("click",async()=>{
+ const message=document.getElementById("message").value.trim();
+ const reply=document.getElementById("reply");
+ if(!message){reply.textContent="Please type a message first.";return;}
+ send.disabled=true;reply.textContent="AURA is thinking...";
+ try{
+  const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});
+  const data=await response.json();
+  reply.textContent=response.ok?(data.reply||"No reply received."):(data.error||"Request failed.");
+ }catch(e){reply.textContent="Connection error: "+e.message;}
+ finally{send.disabled=false;}
+});
+</script>
+</body></html>`);
+});
+
 app.post("/api/chat", async (req, res) => {
   try {
     if (!API_KEY) {
