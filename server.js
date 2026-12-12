@@ -23,7 +23,7 @@ const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 app.get("/", (req, res) => res.json({ app: "AURA AI", status: "Backend is running" }));
 
 app.get("/test", (req, res) => {
-  res.type("html").send(\`<!doctype html>
+  res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AURA AI</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -83,7 +83,7 @@ $("send").onclick=async()=>{
 };
 sb.auth.onAuthStateChange(()=>showSession());
 showSession();
-</script></body></html>\`);
+</script></body></html>`);
 });
 
 app.post("/api/chat", async (req, res) => {
@@ -123,7 +123,7 @@ app.post("/api/chat", async (req, res) => {
 
     const contents = [...history, { role: "user", parts: [{ text: message.trim() }] }];
     const response = await fetch(
-      \`https://generativelanguage.googleapis.com/v1beta/models/\${MODEL}:generateContent\`,
+      `https://generativelanguage.googleapis.com/v1beta/models/\${MODEL}:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
@@ -166,4 +166,4 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => console.log(\`AURA AI running on port \${PORT}\`));
+app.listen(PORT, () => console.log(`AURA AI running on port \${PORT}`));
