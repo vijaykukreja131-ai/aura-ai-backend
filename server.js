@@ -60,7 +60,7 @@ async function showSession(){
 }
 $("signup").onclick = async()=>{
  $("authmsg").textContent="Creating account...";
- const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value});
+ const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:window.location.origin+"/test"}});
  $("authmsg").textContent=error?error.message:"Account created. If email confirmation is enabled, verify your email, then sign in.";
 };
 $("login").onclick = async()=>{
