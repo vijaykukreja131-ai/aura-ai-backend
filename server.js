@@ -414,7 +414,15 @@ app.post("/api/chat", async (req, res) => {
     const recentHistory = history.slice(-30);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-    const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score)\b/i.test(message);
+    const needsLiveSearch = /\\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score|internet|search|online|web|recent|update|khabar|taaza|haal chaal)\\b/i.test(message);
+    let externalWebResults = [];
+    if (needsLiveSearch && process.env.TAVILY_API_KEY) {
+      try {
+        const webResponse = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.TAVILY_API_KEY }, body: JSON.stringify({ query: message.trim(), search_depth: 'basic', max_results: 6, include_answer: false }), signal: AbortSignal.timeout(15000) });
+        if (webResponse.ok) { const webData = await webResponse.json(); externalWebResults = (webData.results || []).map(item => ({ title: item.title || 'Web result', url: item.url, content: item.content || '' })).filter(item => item.url); }
+        else console.error('Web search provider error:', webResponse.status);
+      } catch (webError) { console.error('External web search failed:', webError.message); }
+    }
     const geminiOptions = {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
@@ -422,6 +430,7 @@ app.post("/api/chat", async (req, res) => {
           systemInstruction: { parts: [{ text:
             "You are AURA AI, a conversational personal assistant. Understand natural Romanized Hindi, Hinglish, Hindi speech-to-text errors, short phrases, incomplete sentences, and follow-up references such as this, that, or previous answer. Use recent conversation context to infer the intended meaning; do not treat every message as a new topic. If the meaning is reasonably clear, answer directly. If genuinely unclear, ask only one short clarification instead of guessing. When the user asks to continue or says a previous answer was incomplete, continue from the last relevant point and do not restart. By default, reply in concise Romanized Hindi; follow English or another requested language. Answer in a few useful sentences unless asked for detail. For electricity-bill requests, never give a vague or unfinished reply: clearly say direct bill fetch/payment is not connected yet, offer step-by-step help through the electricity provider official website/app, and ask only which state and electricity provider they use. Do not ask them to post consumer number, OTP, password, or full bill details in chat. " +
             "Relevant older conversation archive excerpts: " + (recalledContext || "None found.") + ". Prefer newer explicit decisions over older conflicting ones. " +
+            "Live internet search results: " + (externalWebResults.length ? JSON.stringify(externalWebResults) : "No external search results available.") + ". Use these as current evidence and cite the supplied URLs in the sources list. " +
             "Use recent conversation history and this user's saved long-term personal memory when relevant: " +
             (savedProfile ? savedProfile : "No long-term facts saved yet.") + ". Never invent personal facts. Keep each account's memory private. " +
             "Help with lawful everyday tasks, including electricity-bill payment guidance and UPI payment preparation. Never refuse merely because a task involves paying a bill or sending money. Be truthful about available integrations: AURA currently has a UPI payment form that can open a UPI app after the user enters and confirms recipient and amount; the user must verify details and approve payment inside their UPI app. AURA is NOT yet connected to a Bharat Connect/BBPS provider, so it cannot fetch or pay an electricity bill directly. For electricity bills, offer to guide the user step by step and explain that direct bill fetch/payment will work only after an authorised BBPS partner is integrated. Never claim a payment is completed unless a trusted confirmation is received. Never ask for UPI PIN, OTP, passwords, or banking secrets. Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
