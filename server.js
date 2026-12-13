@@ -63,7 +63,8 @@ app.get("/test", (req, res) => {
 <button id="stopVoice" type="button">Stop voice</button>
 <button id="send">Send</button>
 </div>
-<p id="voiceStatus" aria-live="polite">Voice ready. Tap Speak and allow microphone access.</p><div id="reply">AURA's reply will appear here.</div>
+<p id="voiceStatus" aria-live="polite">Voice ready. Tap Speak and allow microphone access.</p>
+<section style="border:1px solid #40506a;border-radius:12px;padding:12px;margin:12px 0"><h3>Far-field Mic Test</h3><p>Phone ko 1m, phir 3m, phir 5m door rakhkar test karein. Ye microphone pickup check karta hai; speech recognition ko boost nahi karta.</p><button id="micTest" type="button">Start mic test</button><button id="stopMicTest" type="button">Stop test</button><div style="height:12px;background:#334155;border-radius:8px;overflow:hidden;margin:12px 0"><div id="micLevel" style="height:100%;width:0%;background:#55c78a;transition:width .08s"></div></div><p id="micTestStatus" aria-live="polite">Mic test band hai.</p></section><div id="reply">AURA's reply will appear here.</div>
 <small>Your conversation context is saved to your own account only.</small>
 </section>
 <script>
@@ -148,6 +149,47 @@ async function startAURA() {
    }
   });
   function sayStatus(text) { $("voiceStatus").textContent = text; }
+  // Mic pickup diagnostic only; browser speech recognition uses its own audio path.
+  let micTestStream = null, micTestContext = null, micTestFrame = null;
+  $("micTest").onclick = async () => {
+   try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Mic test supported nahi. Chrome mein HTTPS page kholein.");
+    if (micTestStream) return;
+    micTestStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    micTestContext = new (window.AudioContext || window.webkitAudioContext)();
+    const source = micTestContext.createMediaStreamSource(micTestStream);
+    const analyser = micTestContext.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    const drawLevel = () => {
+     analyser.getByteTimeDomainData(samples);
+     let sum = 0;
+     for (let i = 0; i < samples.length; i++) { const v = (samples[i] - 128) / 128; sum += v * v; }
+     const rms = Math.sqrt(sum / samples.length);
+     const percent = Math.min(100, Math.round(rms * 260));
+     $("micLevel").style.width = percent + "%";
+     $("micTestStatus").textContent = percent > 12 ? "Awaaz detect ho rahi hai (" + percent + "%). Ab door jaakar bolkar dekhein." : "Mic sun raha hai. Bolkar dekhein; phone se door jaane par level gir sakta hai.";
+     micTestFrame = requestAnimationFrame(drawLevel);
+    };
+    $("micTestStatus").textContent = "Mic test chalu. Ab boliye.";
+    drawLevel();
+   } catch(e) {
+    $("micTestStatus").textContent = "Mic test error: " + (e.message || "Permission check karein.");
+    stopMicTest();
+   }
+  };
+  function stopMicTest() {
+   if (micTestFrame) cancelAnimationFrame(micTestFrame);
+   micTestFrame = null;
+   if (micTestStream) micTestStream.getTracks().forEach(track => track.stop());
+   micTestStream = null;
+   if (micTestContext) micTestContext.close().catch(() => {});
+   micTestContext = null;
+   $("micLevel").style.width = "0%";
+   $("micTestStatus").textContent = "Mic test band hai.";
+  }
+  $("stopMicTest").onclick = stopMicTest;
   let isSpeaking = false;
   let speechQueue = [];
   let speechIndex = 0;
