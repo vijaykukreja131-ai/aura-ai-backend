@@ -414,7 +414,7 @@ app.post("/api/chat", async (req, res) => {
     const recentHistory = history.slice(-30);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-    const needsLiveSearch = /\\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score|internet|search|online|web|recent|update|khabar|taaza|haal chaal)\\b/i.test(message);
+     const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score|internet|search|online|web|recent|update|khabar|taaza|haal chaal)\b/i.test(message);
     let externalWebResults = [];
     if (needsLiveSearch && process.env.TAVILY_API_KEY) {
       try {
