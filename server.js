@@ -130,6 +130,23 @@ async function startAURA() {
   let auraAwake = false;
   let wakeRecognition = null;
   let wakeModeOn = false;
+  let screenWakeLock = null;
+  async function keepScreenAwake() {
+   if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+   try {
+    if (!screenWakeLock) screenWakeLock = await navigator.wakeLock.request("screen");
+    screenWakeLock.addEventListener("release", () => { screenWakeLock = null; });
+   } catch(e) { console.log("Screen wake lock unavailable:", e.message); }
+  }
+  async function releaseScreenAwake() {
+   if (screenWakeLock) { try { await screenWakeLock.release(); } catch(e) {} screenWakeLock = null; }
+  }
+  document.addEventListener("visibilitychange", () => {
+   if (document.visibilityState === "visible" && wakeModeOn) {
+    keepScreenAwake();
+    if (!isSpeaking && wakeRecognition) { try { wakeRecognition.start(); } catch(e) {} }
+   }
+  });
   function sayStatus(text) { $("voiceStatus").textContent = text; }
   let isSpeaking = false;
   let speechQueue = [];
@@ -201,13 +218,14 @@ async function startAURA() {
    wakeRecognition.onend = () => {
     if (wakeModeOn && !isSpeaking) { try { wakeRecognition.start(); } catch(e) {} }
    };
-   try { wakeRecognition.start(); wakeModeOn = true; $("wakeMode").textContent = "Disable wake words"; sayStatus("Wake words active. Boliye: AURA Active."); }
+   try { wakeModeOn = true; keepScreenAwake(); wakeRecognition.start(); $("wakeMode").textContent = "Disable wake words"; sayStatus("AURA active mode ready. Screen khuli rakhein; listening on."); }
    catch(e) { sayStatus("Mic start nahi hua. Button dobara dabayein."); }
   }
   $("wakeMode").onclick=()=>{
    if (wakeModeOn) {
     wakeModeOn = false; auraAwake = false;
     if (wakeRecognition) wakeRecognition.stop();
+    releaseScreenAwake();
     $("wakeMode").textContent = "Enable wake words";
     sayStatus("Wake words disabled.");
    } else startWakeMode();
