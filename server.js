@@ -143,7 +143,12 @@ app.post("/api/chat", async (req, res) => {
     const data = await response.json();
     if (!response.ok) {
       console.error("Gemini API error:", data);
-      return res.status(502).json({ error: "AI service could not process your request." });
+      const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
+      return res.status(502).json({
+        error: "Gemini API request failed.",
+        providerStatus: response.status,
+        providerMessage
+      });
     }
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
