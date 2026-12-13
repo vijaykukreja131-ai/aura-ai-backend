@@ -132,20 +132,49 @@ async function startAURA() {
   let wakeModeOn = false;
   function sayStatus(text) { $("voiceStatus").textContent = text; }
   let isSpeaking = false;
+  let speechQueue = [];
+  let speechIndex = 0;
+  function speakNextChunk() {
+   if (!voiceEnabled || !("speechSynthesis" in window)) {
+    isSpeaking = false;
+    return;
+   }
+   if (speechIndex >= speechQueue.length) {
+    isSpeaking = false;
+    speechQueue = [];
+    if (wakeModeOn && wakeRecognition) { try { wakeRecognition.start(); } catch(e) {} }
+    return;
+   }
+   const item = speechQueue[speechIndex++];
+   const u = new SpeechSynthesisUtterance(item.text);
+   u.lang = item.lang;
+   u.pitch = 0.95;
+   u.rate = 0.95;
+   u.onend = () => speakNextChunk();
+   u.onerror = () => {
+    // Continue with remaining sentence chunks if Android speech engine drops one chunk.
+    speakNextChunk();
+   };
+   window.speechSynthesis.speak(u);
+  }
   function speakText(text, lang) {
    if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
    if (wakeRecognition && wakeModeOn) { try { wakeRecognition.stop(); } catch(e) {} }
-   isSpeaking = true;
    window.speechSynthesis.cancel();
-   const u = new SpeechSynthesisUtterance(text);
-   u.lang = lang || "en-IN";
-   u.pitch = 0.95;
-   u.rate = 0.95;
-   u.onend = u.onerror = () => {
-    isSpeaking = false;
-    if (wakeModeOn && wakeRecognition) { try { wakeRecognition.start(); } catch(e) {} }
-   };
-   window.speechSynthesis.speak(u);
+   isSpeaking = true;
+   const chosenLang = lang || "en-IN";
+   const chunks = String(text).match(/[^.!?।]+[.!?।]*/g) || [String(text)];
+   speechQueue = [];
+   for (const sentence of chunks) {
+    const clean = sentence.trim();
+    if (!clean) continue;
+    // Keep each Android TTS utterance short to prevent long replies being cut off.
+    for (let i = 0; i < clean.length; i += 220) {
+     speechQueue.push({ text: clean.slice(i, i + 220), lang: chosenLang });
+    }
+   }
+   speechIndex = 0;
+   speakNextChunk();
   }
   function sayAURA(text) { speakText(text, "en-IN"); }
   function startWakeMode() {
