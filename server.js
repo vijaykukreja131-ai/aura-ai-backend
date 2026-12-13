@@ -152,6 +152,12 @@ app.post("/api/chat", async (req, res) => {
     if (authError || !userData.user) return res.status(401).json({ error: "Session expired. Please sign in again." });
     const userId = userData.user.id;
 
+    const { data: profileMemory, error: profileReadError } = await supabase
+      .from("aura_user_memory").select("memory_text")
+      .eq("user_id", userId).maybeSingle();
+    if (profileReadError) return res.status(500).json({ error: "Could not read your long-term memory." });
+    const savedProfile = profileMemory?.memory_text || "";
+
     const { data: saved, error: readError } = await supabase
       .from("aura_memories").select("memory_value")
       .eq("memory_key", "conversation_context").maybeSingle();
@@ -176,7 +182,8 @@ app.post("/api/chat", async (req, res) => {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
             "You are AURA AI, a fast, concise Hindi and English assistant. By default, reply in Romanized Hindi (Hindi written using English letters). If the user writes in English or explicitly requests another language, follow their language choice. Answer directly in a few sentences unless the user asks for detail. " +
-            "Use recent conversation history for context. Never invent personal facts. Keep each account's memory private. " +
+            "Use recent conversation history and this user's saved long-term personal memory when relevant: " +
+            (savedProfile ? savedProfile : "No long-term facts saved yet.") + ". Never invent personal facts. Keep each account's memory private. " +
             "Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
           }] },
           contents,
@@ -209,6 +216,30 @@ app.post("/api/chat", async (req, res) => {
       console.error("Memory save error:", saveError.message);
       return res.status(500).json({ error: "Reply generated, but private memory could not be saved." });
     }
+    const memoryPrompt = [
+      "Maintain concise long-term personal memory for this AURA user.",
+      "Keep stable useful facts, preferences, ongoing projects, and explicit decisions.",
+      "Never store passwords, API keys, OTPs, financial account numbers, or highly sensitive personal data.",
+      "Do not infer facts. Preserve prior facts unless clearly corrected.",
+      "Return only the complete updated memory as plain text, maximum 1800 characters.",
+      "Existing memory:", savedProfile || "(none)",
+      "Latest user message:", message.trim(),
+      "AURA reply:", reply
+    ].join("\\n");
+    try {
+      const memoryResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: memoryPrompt }] }], generationConfig: { maxOutputTokens: 700, temperature: 0.2 } }),
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!memoryResponse.ok) throw new Error("Memory model request failed: " + memoryResponse.status);
+      const memoryData = await memoryResponse.json();
+      const nextMemory = (memoryData.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("\\n").trim().slice(0, 6000);
+      if (nextMemory) {
+        const { error } = await supabase.from("aura_user_memory").upsert({ user_id: userId, memory_text: nextMemory, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        if (error) throw error;
+      }
+    } catch (memoryError) { console.error("Long-term memory update failed:", memoryError.message); }
     res.json({ app: "AURA AI", reply });
   } catch (error) {
     console.error("Server error:", error.message);
