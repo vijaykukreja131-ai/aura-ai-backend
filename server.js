@@ -6,7 +6,7 @@ const { createClient } = require("@supabase/supabase-js");
 const app = express();
 app.use(cors());
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "5mb" }));
 
 app.use("/api", rateLimit({
   windowMs: 60 * 1000,
@@ -56,6 +56,12 @@ app.get("/test", (req, res) => {
 <p>Bill fetch and payment will be enabled after AURA is connected to an authorised Bharat Connect/BBPS partner. It is not active yet.</p>
 </section>
 <textarea id="message" placeholder="Namaste AURA, introduce yourself."></textarea>
+<input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none">
+<button id="addPhoto" type="button">📷 Add photo</button>
+<div id="photoPreview" style="display:none;margin:8px 0;padding:8px;border:1px solid #40506a;border-radius:10px">
+<img id="photoThumb" alt="Selected photo" style="display:block;max-width:100%;max-height:220px;border-radius:8px">
+<button id="removePhoto" type="button">Remove photo</button>
+</div>
 <div style="display:flex;gap:8px;flex-wrap:wrap">
 <button id="mic" type="button">🎙️ Speak</button>
 <button id="wakeMode" type="button">Enable wake words</button>
@@ -72,6 +78,26 @@ const SUPABASE_URL = "https://ijoexggyqgsilokrjlml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GlrAnc5Cw-1cZMdqtZhOKw_7pfqYrIj";
 const $ = id => document.getElementById(id);
 let sb;
+let pendingPhoto = null;
+$("addPhoto").onclick=()=>$("photoInput").click();
+$("removePhoto").onclick=()=>{pendingPhoto=null;$("photoInput").value="";$("photoPreview").style.display="none";};
+$("photoInput").onchange=async()=>{
+ const file=$("photoInput").files && $("photoInput").files[0]; if(!file)return;
+ if(!file.type.startsWith("image/")){alert("Please choose an image.");return;}
+ if(file.size>12*1024*1024){alert("Photo 12 MB se chhoti select karein.");$("photoInput").value="";return;}
+ try{
+  const source=await createImageBitmap(file);
+  const scale=Math.min(1,1280/Math.max(source.width,source.height));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+  canvas.getContext("2d").drawImage(source,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.78));
+  if(!blob)throw new Error("Photo process nahi ho payi.");
+  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(new Error("Photo read nahi ho payi."));reader.readAsDataURL(blob);});
+  pendingPhoto={mimeType:"image/jpeg",data};
+  $("photoThumb").src=URL.createObjectURL(blob);$("photoPreview").style.display="block";
+ }catch(e){alert(e.message||"Photo process nahi ho payi.");}
+};
 async function loadSupabase() {
  const urls = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
@@ -323,12 +349,12 @@ async function startAURA() {
    window.location.href="upi://pay?"+params.toString();
   };
   $("send").onclick=async()=>{
-   const message=$("message").value.trim(); if(!message)return;
+   const message=$("message").value.trim() || (pendingPhoto ? "Please is photo ko dhyan se dekho aur batao ismein kya hai." : ""); if(!message)return;
    $("send").disabled=true;$("reply").textContent="AURA is thinking...";
    try{
     const {data:{session}}=await sb.auth.getSession();
     if (!session) throw new Error("Please sign in again.");
-    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
+    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message,image:pendingPhoto})});
     const data=await response.json();
     $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\\n");
     if (response.ok && data.sources && data.sources.length) {
@@ -338,6 +364,7 @@ async function startAURA() {
      data.sources.forEach(source => { const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title; link.style.display = "block"; link.style.color = "#9bbcff"; link.style.marginTop = "6px"; sourceBox.appendChild(link); });
      $("reply").appendChild(sourceBox);
     }
+    if(response.ok && pendingPhoto){pendingPhoto=null;$("photoInput").value="";$("photoPreview").style.display="none";}
     if (response.ok && data.reply) speakAURA(data.reply);
     if (response.ok && data.reply && auraAwake) { /* spoken response handled by voice control */ }
    }catch(e){$("reply").textContent="Connection error: "+e.message;}
@@ -361,9 +388,13 @@ app.post("/api/chat", async (req, res) => {
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
       return res.status(500).json({ error: "Memory service is not configured yet." });
     }
-    const message = req.body.message;
-    if (typeof message !== "string" || !message.trim() || message.length > 10000) {
-      return res.status(400).json({ error: "Please enter a valid message." });
+    const message = typeof req.body.message === "string" ? req.body.message : "";
+    const image = req.body.image || null;
+    if ((!message.trim() && !image) || message.length > 10000) {
+      return res.status(400).json({ error: "Please enter a message or attach a photo." });
+    }
+    if (image && (image.mimeType !== "image/jpeg" || typeof image.data !== "string" || image.data.length > 4_000_000 || !/^[A-Za-z0-9+/]+=*$/.test(image.data))) {
+      return res.status(400).json({ error: "Photo invalid hai ya size zyada hai. Dobara chhoti photo select karein." });
     }
     const authHeader = req.headers.authorization || "";
     const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -412,7 +443,9 @@ app.post("/api/chat", async (req, res) => {
 
     // Keep only the most recent turns so requests stay small and fast.
     const recentHistory = history.slice(-30);
-    const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
+    const userParts = [{ text: message.trim() || "Please describe this photo in detail. Identify visible objects and any readable text. Do not guess uncertain details." }];
+    if (image) userParts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
+    const contents = [...recentHistory, { role: "user", parts: userParts }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
      const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score|internet|search|online|web|recent|update|khabar|taaza|haal chaal)\b/i.test(message);
     let externalWebResults = [];
