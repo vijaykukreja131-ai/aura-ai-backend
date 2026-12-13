@@ -388,16 +388,16 @@ app.post("/api/chat", async (req, res) => {
     }
     let savedProfile = profileResult.data?.memory_text || "";
     const saved = conversationResult.data;
-    const rememberRequest = /\b(yaad rakhna|yaad rakh|remember this|please remember|save this)\b/i.test(message);
-    if (rememberRequest) {
-      const fact = message.trim().slice(0, 1000);
-      savedProfile = [savedProfile, fact].filter(Boolean).join("\\n").slice(-6000);
-      const { error: memorySaveError } = await supabase.from("aura_user_memory").upsert({
-        user_id: userId, memory_text: savedProfile, updated_at: new Date().toISOString()
-      }, { onConflict: "user_id" });
-      if (memorySaveError) {
-        console.error("Long-term memory save failed:", memorySaveError.message);
-        return res.status(500).json({ error: "Could not save your memory: " + memorySaveError.message });
+    const rememberRequest = message.toLowerCase().includes('yaad rakh') || message.toLowerCase().includes('remember') || message.toLowerCase().includes('save this');
+    const lowerMessage = message.toLowerCase();
+    const autoMemorySignal = ['mera naam','my name is','mera business','my business','my project','our project','mujhe pasand','i prefer','i like','i dislike','decided','finalized','aage se','ab se','mera goal','my goal'].some(term => lowerMessage.includes(term));
+    if (rememberRequest || autoMemorySignal) {
+      const fact = message.trim().slice(0,1000);
+      const facts = savedProfile.split(String.fromCharCode(10)).filter(Boolean);
+      if (!facts.some(item => item.toLowerCase() === fact.toLowerCase())) {
+        savedProfile = [...facts,fact].slice(-40).join(String.fromCharCode(10)).slice(-12000);
+        const {error: memorySaveError} = await supabase.from('aura_user_memory').upsert({user_id:userId,memory_text:savedProfile,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+        if (memorySaveError) return res.status(500).json({error:'Could not save your memory.'});
       }
     }
     let history = [];
@@ -407,7 +407,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // Keep only the most recent turns so requests stay small and fast.
-    const recentHistory = history.slice(-8);
+    const recentHistory = history.slice(-30);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
     const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score)\b/i.test(message);
@@ -456,7 +456,7 @@ app.post("/api/chat", async (req, res) => {
     const grounding = data.candidates?.[0]?.groundingMetadata || data.candidates?.[0]?.grounding_metadata || {};
     const sources = (grounding.groundingChunks || grounding.grounding_chunks || []).map(chunk => chunk.web || chunk).filter(item => item && (item.uri || item.url)).map(item => ({ title: item.title || "Web source", url: item.uri || item.url })).slice(0, 6);
 
-    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-8);
+    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-60);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
       user_id: userId,
       memory_key: "conversation_context",
