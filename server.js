@@ -456,6 +456,7 @@ app.post("/api/chat", async (req, res) => {
     const grounding = data.candidates?.[0]?.groundingMetadata || data.candidates?.[0]?.grounding_metadata || {};
     const sources = (grounding.groundingChunks || grounding.grounding_chunks || []).map(chunk => chunk.web || chunk).filter(item => item && (item.uri || item.url)).map(item => ({ title: item.title || "Web source", url: item.uri || item.url })).slice(0, 6);
 
+    await supabase.from('aura_conversation_archive').insert([{user_id:userId,role:'user',content:message.trim()},{user_id:userId,role:'model',content:reply}]);
     const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-60);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
       user_id: userId,
