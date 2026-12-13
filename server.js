@@ -31,11 +31,7 @@ app.get("/test", (req, res) => {
 <title>AURA AI</title>
 
 <style>
-body{font-family:Arial,sans-serif;background:#101827;color:#fff;padding:22px;max-width:650px;margin:auto}
-h2{color:#9bbcff}input,textarea{width:100%;padding:13px;box-sizing:border-box;border-radius:10px;font-size:16px;margin:6px 0}
-textarea{min-height:100px}button{margin:7px 5px 7px 0;padding:12px 18px;border:0;border-radius:9px;background:#4778e8;color:white;font-size:16px}
-#reply{white-space:pre-wrap;background:#1d293b;padding:14px;border-radius:10px;margin-top:18px;min-height:60px}
-#chat{display:none}small{color:#b8c5d9}
+*{box-sizing:border-box}html,body{width:100%;max-width:100%;overflow-x:hidden}body{font-family:Arial,sans-serif;background:#101827;color:#fff;padding:16px;margin:0 auto;max-width:650px}h2{color:#9bbcff}input,textarea{display:block;width:100%;max-width:100%;padding:13px;border-radius:10px;font-size:16px;margin:6px 0}textarea{min-height:100px;resize:vertical}button{margin:7px 5px 7px 0;padding:12px 18px;border:0;border-radius:9px;background:#4778e8;color:white;font-size:16px}#reply{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;background:#1d293b;padding:14px;border-radius:10px;margin-top:18px;min-height:60px}#chat{display:none}small{color:#b8c5d9}
 </style></head><body>
 <h2>AURA AI</h2><p>Sign in to keep your personal memory private and synced.</p>
 <section id="auth">
@@ -179,7 +175,7 @@ app.post("/api/chat", async (req, res) => {
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
-            "You are AURA AI, a fast, concise Hindi and English assistant. Answer directly in a few sentences unless the user asks for detail. " +
+            "You are AURA AI, a fast, concise Hindi and English assistant. By default, reply in Romanized Hindi (Hindi written using English letters). If the user writes in English or explicitly requests another language, follow their language choice. Answer directly in a few sentences unless the user asks for detail. " +
             "Use recent conversation history for context. Never invent personal facts. Keep each account's memory private. " +
             "Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
           }] },
