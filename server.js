@@ -123,7 +123,7 @@ app.post("/api/chat", async (req, res) => {
 
     const contents = [...history, { role: "user", parts: [{ text: message.trim() }] }];
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/\${MODEL}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
