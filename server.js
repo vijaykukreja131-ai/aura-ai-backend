@@ -286,7 +286,7 @@ app.post("/api/chat", async (req, res) => {
 
     const { data: saved, error: readError } = await supabase
       .from("aura_memories").select("memory_value")
-      .eq("memory_key", "conversation_context").maybeSingle();
+      .eq("user_id", userId).eq("memory_key", "conversation_context").maybeSingle();
     if (readError) {
       console.error("Memory read error:", readError.message);
       return res.status(500).json({ error: "Could not read your private memory." });
@@ -298,16 +298,15 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // Keep only the most recent turns so requests stay small and fast.
-    const recentHistory = history.slice(-10);
+    const recentHistory = history.slice(-20);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+    const geminiOptions = {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
-            "You are AURA AI, a fast, concise Hindi and English assistant. By default, reply in Romanized Hindi (Hindi written using English letters). If the user writes in English or explicitly requests another language, follow their language choice. Answer directly in a few sentences unless the user asks for detail. For electricity-bill requests, never give a vague or unfinished reply: clearly say direct bill fetch/payment is not connected yet, offer step-by-step help through the electricity provider official website/app, and ask only which state and electricity provider they use. Do not ask them to post consumer number, OTP, password, or full bill details in chat. " +
+            "You are AURA AI, a conversational personal assistant. Understand natural Romanized Hindi, Hinglish, Hindi speech-to-text errors, short phrases, incomplete sentences, and follow-up references such as this, that, or previous answer. Use recent conversation context to infer the intended meaning; do not treat every message as a new topic. If the meaning is reasonably clear, answer directly. If genuinely unclear, ask only one short clarification instead of guessing. When the user asks to continue or says a previous answer was incomplete, continue from the last relevant point and do not restart. By default, reply in concise Romanized Hindi; follow English or another requested language. Answer in a few useful sentences unless asked for detail. For electricity-bill requests, never give a vague or unfinished reply: clearly say direct bill fetch/payment is not connected yet, offer step-by-step help through the electricity provider official website/app, and ask only which state and electricity provider they use. Do not ask them to post consumer number, OTP, password, or full bill details in chat. " +
             "Use recent conversation history and this user's saved long-term personal memory when relevant: " +
             (savedProfile ? savedProfile : "No long-term facts saved yet.") + ". Never invent personal facts. Keep each account's memory private. " +
             "Help with lawful everyday tasks, including electricity-bill payment guidance and UPI payment preparation. Never refuse merely because a task involves paying a bill or sending money. Be truthful about available integrations: AURA currently has a UPI payment form that can open a UPI app after the user enters and confirms recipient and amount; the user must verify details and approve payment inside their UPI app. AURA is NOT yet connected to a Bharat Connect/BBPS provider, so it cannot fetch or pay an electricity bill directly. For electricity bills, offer to guide the user step by step and explain that direct bill fetch/payment will work only after an authorised BBPS partner is integrated. Never claim a payment is completed unless a trusted confirmation is received. Never ask for UPI PIN, OTP, passwords, or banking secrets. Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
@@ -316,8 +315,13 @@ app.post("/api/chat", async (req, res) => {
           generationConfig: { maxOutputTokens: 512 }
         }),
         signal: AbortSignal.timeout(60000)
-      }
-    );
+      };
+    let response;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(geminiUrl, geminiOptions);
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
     const data = await response.json();
     if (!response.ok) {
       console.error("Gemini API error:", data);
@@ -331,7 +335,7 @@ app.post("/api/chat", async (req, res) => {
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
 
-    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-10);
+    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-20);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
       user_id: userId,
       memory_key: "conversation_context",
