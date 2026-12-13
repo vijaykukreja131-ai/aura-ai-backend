@@ -131,14 +131,23 @@ async function startAURA() {
   let wakeRecognition = null;
   let wakeModeOn = false;
   function sayStatus(text) { $("voiceStatus").textContent = text; }
-  function sayAURA(text) {
-   if (!voiceEnabled || !("speechSynthesis" in window)) return;
+  let isSpeaking = false;
+  function speakText(text, lang) {
+   if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
+   if (wakeRecognition && wakeModeOn) { try { wakeRecognition.stop(); } catch(e) {} }
+   isSpeaking = true;
    window.speechSynthesis.cancel();
    const u = new SpeechSynthesisUtterance(text);
-   u.lang = "en-IN";
-   u.pitch = 0.9;
+   u.lang = lang || "en-IN";
+   u.pitch = 0.95;
+   u.rate = 0.95;
+   u.onend = u.onerror = () => {
+    isSpeaking = false;
+    if (wakeModeOn && wakeRecognition) { try { wakeRecognition.start(); } catch(e) {} }
+   };
    window.speechSynthesis.speak(u);
   }
+  function sayAURA(text) { speakText(text, "en-IN"); }
   function startWakeMode() {
    if (!SpeechRecognition) { sayStatus("Wake words supported nahi. Chrome Android use karein."); return; }
    if (wakeRecognition) { try { wakeRecognition.stop(); } catch(e) {} }
@@ -161,7 +170,7 @@ async function startAURA() {
    };
    wakeRecognition.onerror = event => sayStatus("Wake word mic: " + event.error + ". Screen khuli rakhein aur mic permission dein.");
    wakeRecognition.onend = () => {
-    if (wakeModeOn) { try { wakeRecognition.start(); } catch(e) {} }
+    if (wakeModeOn && !isSpeaking) { try { wakeRecognition.start(); } catch(e) {} }
    };
    try { wakeRecognition.start(); wakeModeOn = true; $("wakeMode").textContent = "Disable wake words"; sayStatus("Wake words active. Boliye: AURA Active."); }
    catch(e) { sayStatus("Mic start nahi hua. Button dobara dabayein."); }
@@ -192,17 +201,8 @@ async function startAURA() {
    $("voiceStatus").textContent = "Voice input supported nahi hai. Chrome Android use karein.";
   }
   function speakAURA(text) {
-   if (!voiceEnabled || !("speechSynthesis" in window)) return;
-   window.speechSynthesis.cancel();
-   const utterance = new SpeechSynthesisUtterance(text);
-   utterance.lang = /[\\u0900-\\u097F]/.test(text) ? "hi-IN" : "en-IN";
-   const voices = window.speechSynthesis.getVoices();
-   const matching = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith(utterance.lang.toLowerCase()));
-   const preferred = matching.find(v => /male|man|ravi|hemant/i.test(v.name));
-   if (preferred || matching[0]) utterance.voice = preferred || matching[0];
-   utterance.rate = 1;
-   utterance.pitch = 0.9;
-   window.speechSynthesis.speak(utterance);
+   const lang = /[\\u0900-\\u097F]/.test(text) ? "hi-IN" : "en-IN";
+   speakText(text, lang);
   }
   $("mic").onclick=()=>{
    if (!recognition) return;
