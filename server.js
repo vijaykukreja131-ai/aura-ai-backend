@@ -169,7 +169,9 @@ app.post("/api/chat", async (req, res) => {
       catch (_) { history = []; }
     }
 
-    const contents = [...history, { role: "user", parts: [{ text: message.trim() }] }];
+    // Keep only the most recent turns so requests stay small and fast.
+    const recentHistory = history.slice(-10);
+    const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
       {
@@ -177,13 +179,12 @@ app.post("/api/chat", async (req, res) => {
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
-            "You are AURA AI, an intelligent Hindi and English assistant. Be accurate, concise, respectful, and transparent about uncertainty. " +
-            "Use the conversation history to remember what this user has told you. Never claim to know personal details not present in this user's history. " +
-            "Each account has private memory; never reveal or infer another user's information. " +
-            "Support lawful defensive cybersecurity and refuse assistance with unauthorized access, credential theft, malware, fraud, evasion, or harm."
+            "You are AURA AI, a fast, concise Hindi and English assistant. Answer directly in a few sentences unless the user asks for detail. " +
+            "Use recent conversation history for context. Never invent personal facts. Keep each account's memory private. " +
+            "Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
           }] },
           contents,
-          generationConfig: { maxOutputTokens: 1024 }
+          generationConfig: { maxOutputTokens: 512 }
         }),
         signal: AbortSignal.timeout(60000)
       }
@@ -201,7 +202,7 @@ app.post("/api/chat", async (req, res) => {
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
 
-    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-20);
+    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-10);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
       user_id: userId,
       memory_key: "conversation_context",
