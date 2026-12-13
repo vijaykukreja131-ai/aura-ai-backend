@@ -428,15 +428,23 @@ app.post("/api/chat", async (req, res) => {
         signal: AbortSignal.timeout(60000)
       };
     let response;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       response = await fetch(geminiUrl, geminiOptions);
-      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) break;
-      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+      // Never retry quota errors: retries consume more requests without restoring quota.
+      if (response.status === 429 || ![500, 502, 503, 504].includes(response.status) || attempt === 1) break;
+      await new Promise(resolve => setTimeout(resolve, 1200));
     }
     const data = await response.json();
     if (!response.ok) {
       console.error("Gemini API error:", data);
       const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
+      if (response.status === 429) {
+        return res.status(429).json({
+          error: "AURA AI quota temporarily exhausted.",
+          providerStatus: 429,
+          providerMessage: "Google AI Studio ki request limit abhi khatam hai. AURA code theek hai; quota reset ya plan limit update hone par service phir chalegi. Koi payment apne aap nahi ki gayi."
+        });
+      }
       return res.status(502).json({
         error: "Gemini API request failed.",
         providerStatus: response.status,
