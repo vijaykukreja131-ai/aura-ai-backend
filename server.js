@@ -29,7 +29,7 @@ app.get("/test", (req, res) => {
   res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AURA AI</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2'"></script>
+
 <style>
 body{font-family:Arial,sans-serif;background:#101827;color:#fff;padding:22px;max-width:650px;margin:auto}
 h2{color:#9bbcff}input,textarea{width:100%;padding:13px;box-sizing:border-box;border-radius:10px;font-size:16px;margin:6px 0}
@@ -54,54 +54,83 @@ textarea{min-height:100px}button{margin:7px 5px 7px 0;padding:12px 18px;border:0
 const SUPABASE_URL = "https://ijoexggyqgsilokrjlml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GlrAnc5Cw-1cZMdqtZhOKw_7pfqYrIj";
 const $ = id => document.getElementById(id);
-if (!window.supabase || typeof window.supabase.createClient !== "function") {
- $("authmsg").textContent = "Login system did not load. Check internet connection, then refresh this page.";
- $("signup").disabled = true;
- $("login").disabled = true;
- throw new Error("Supabase browser library did not load.");
+let sb;
+async function loadSupabase() {
+ const urls = [
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+  "https://unpkg.com/@supabase/supabase-js@2"
+ ];
+ for (const url of urls) {
+  try {
+   await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = url;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Could not load " + url));
+    document.head.appendChild(script);
+   });
+   if (window.supabase && typeof window.supabase.createClient === "function") return;
+  } catch (e) { console.warn(e.message); }
+ }
+ throw new Error("Login library could not load from either source. Check internet or browser content blocking.");
 }
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 async function showSession(){
  const {data:{session}} = await sb.auth.getSession();
  $("auth").style.display = session ? "none" : "block";
  $("chat").style.display = session ? "block" : "none";
  if(session) $("who").textContent = "Signed in as " + session.user.email;
 }
-$("signup").onclick = async()=>{
- $("authmsg").textContent="Creating account...";
+async function startAURA() {
+ $("authmsg").textContent = "Loading secure login...";
  $("signup").disabled = true;
- try {
-  const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:window.location.origin+"/test"}});
-  $("authmsg").textContent=error?("Signup error: "+error.message):"Account created. If email confirmation is enabled, verify your email, then sign in.";
- } catch(e) {
-  $("authmsg").textContent="Signup failed: "+(e.message || "Network or browser error.");
- } finally { $("signup").disabled = false; }
-};
-$("login").onclick = async()=>{
- $("authmsg").textContent="Signing in...";
  $("login").disabled = true;
  try {
-  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
-  $("authmsg").textContent=error?("Sign-in error: "+error.message):"Signed in.";
-  if (!error) await showSession();
+  await loadSupabase();
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  $("authmsg").textContent = "";
+  $("signup").disabled = false;
+  $("login").disabled = false;
+  $("signup").onclick = async()=>{
+   $("authmsg").textContent="Creating account...";
+   $("signup").disabled = true;
+   try {
+    const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:window.location.origin+"/test"}});
+    $("authmsg").textContent=error?("Signup error: "+error.message):"Account created. If email confirmation is enabled, verify your email, then sign in.";
+   } catch(e) { $("authmsg").textContent="Signup failed: "+(e.message || "Network or browser error."); }
+   finally { $("signup").disabled = false; }
+  };
+  $("login").onclick = async()=>{
+   $("authmsg").textContent="Signing in...";
+   $("login").disabled = true;
+   try {
+    const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+    $("authmsg").textContent=error?("Sign-in error: "+error.message):"Signed in.";
+    if (!error) await showSession();
+   } catch(e) { $("authmsg").textContent="Sign-in failed: "+(e.message || "Network or browser error."); }
+   finally { $("login").disabled = false; }
+  };
+  $("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
+  $("send").onclick=async()=>{
+   const message=$("message").value.trim(); if(!message)return;
+   $("send").disabled=true;$("reply").textContent="AURA is thinking...";
+   try{
+    const {data:{session}}=await sb.auth.getSession();
+    if (!session) throw new Error("Please sign in again.");
+    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
+    const data=await response.json();
+    $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\\n");
+   }catch(e){$("reply").textContent="Connection error: "+e.message;}
+   finally{$("send").disabled=false;}
+  };
+  sb.auth.onAuthStateChange(()=>showSession());
+  await showSession();
  } catch(e) {
-  $("authmsg").textContent="Sign-in failed: "+(e.message || "Network or browser error.");
- } finally { $("login").disabled = false; }
-};
-$("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
-$("send").onclick=async()=>{
- const message=$("message").value.trim(); if(!message)return;
- $("send").disabled=true;$("reply").textContent="AURA is thinking...";
- try{
-  const {data:{session}}=await sb.auth.getSession();
-  const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
-  const data=await response.json();
-  $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\n");
- }catch(e){$("reply").textContent="Connection error: "+e.message;}
- finally{$("send").disabled=false;}
-};
-sb.auth.onAuthStateChange(()=>showSession());
-showSession();
+  $("authmsg").textContent = e.message;
+  $("signup").disabled = true;
+  $("login").disabled = true;
+ }
+}
+startAURA();
 </script></body></html>`);
 });
 
