@@ -344,10 +344,10 @@ app.post("/api/chat", async (req, res) => {
       console.error("Memory save error:", saveError.message);
       return res.status(500).json({ error: "Reply generated, but private memory could not be saved." });
     }
-    const rememberRequest = /\\b(yaad rakhna|yaad rakh|remember this|please remember|save this)\\b/i.test(message);
+    const rememberRequest = /\b(yaad rakhna|yaad rakh|remember this|please remember|save this)\b/i.test(message);
     if (rememberRequest) {
       const fact = message.trim().slice(0, 1000);
-      const combinedMemory = [savedProfile, fact].filter(Boolean).join("\\n").slice(-6000);
+      const combinedMemory = [savedProfile, fact].filter(Boolean).join("\n").slice(-6000);
       const { error: memorySaveError } = await supabase.from("aura_user_memory").upsert({
         user_id: userId, memory_text: combinedMemory, updated_at: new Date().toISOString()
       }, { onConflict: "user_id" });
