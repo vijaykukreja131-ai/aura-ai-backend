@@ -331,6 +331,13 @@ async function startAURA() {
     const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
     const data=await response.json();
     $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\\n");
+    if (response.ok && data.sources && data.sources.length) {
+     const sourceBox = document.createElement("div");
+     sourceBox.style.marginTop = "12px";
+     const heading = document.createElement("strong"); heading.textContent = "Web sources"; sourceBox.appendChild(heading);
+     data.sources.forEach(source => { const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title; link.style.display = "block"; link.style.color = "#9bbcff"; link.style.marginTop = "6px"; sourceBox.appendChild(link); });
+     $("reply").appendChild(sourceBox);
+    }
     if (response.ok && data.reply) speakAURA(data.reply);
     if (response.ok && data.reply && auraAwake) { /* spoken response handled by voice control */ }
    }catch(e){$("reply").textContent="Connection error: "+e.message;}
@@ -403,6 +410,7 @@ app.post("/api/chat", async (req, res) => {
     const recentHistory = history.slice(-8);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+    const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score)\b/i.test(message);
     const geminiOptions = {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
@@ -414,6 +422,7 @@ app.post("/api/chat", async (req, res) => {
             "Help with lawful everyday tasks, including electricity-bill payment guidance and UPI payment preparation. Never refuse merely because a task involves paying a bill or sending money. Be truthful about available integrations: AURA currently has a UPI payment form that can open a UPI app after the user enters and confirms recipient and amount; the user must verify details and approve payment inside their UPI app. AURA is NOT yet connected to a Bharat Connect/BBPS provider, so it cannot fetch or pay an electricity bill directly. For electricity bills, offer to guide the user step by step and explain that direct bill fetch/payment will work only after an authorised BBPS partner is integrated. Never claim a payment is completed unless a trusted confirmation is received. Never ask for UPI PIN, OTP, passwords, or banking secrets. Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
           }] },
           contents,
+          ...(needsLiveSearch ? { tools: [{ googleSearch: {} }] } : {}),
           generationConfig: { maxOutputTokens: 384 }
         }),
         signal: AbortSignal.timeout(60000)
@@ -436,6 +445,8 @@ app.post("/api/chat", async (req, res) => {
     }
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
+    const grounding = data.candidates?.[0]?.groundingMetadata || data.candidates?.[0]?.grounding_metadata || {};
+    const sources = (grounding.groundingChunks || grounding.grounding_chunks || []).map(chunk => chunk.web || chunk).filter(item => item && (item.uri || item.url)).map(item => ({ title: item.title || "Web source", url: item.uri || item.url })).slice(0, 6);
 
     const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-8);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
@@ -448,7 +459,7 @@ app.post("/api/chat", async (req, res) => {
       console.error("Memory save error:", saveError.message);
       return res.status(500).json({ error: "Reply generated, but private memory could not be saved." });
     }
-    res.json({ app: "AURA AI", reply });
+    res.json({ app: "AURA AI", reply, sources, webSearchUsed: needsLiveSearch && sources.length > 0 });
   } catch (error) {
     console.error("Server error:", error.message);
     res.status(500).json({ error: "Something went wrong. Please try again." });
