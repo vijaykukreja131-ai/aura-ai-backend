@@ -77,7 +77,7 @@ $("send").onclick=async()=>{
   const {data:{session}}=await sb.auth.getSession();
   const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
   const data=await response.json();
-  $("reply").textContent=response.ok?(data.reply||"No reply received."):(data.error||"Request failed.");
+  $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\n");
  }catch(e){$("reply").textContent="Connection error: "+e.message;}
  finally{$("send").disabled=false;}
 };
