@@ -42,6 +42,19 @@ app.get("/test", (req, res) => {
 </section>
 <section id="chat">
 <p id="who"></p><button id="logout">Sign out</button>
+<section id="payments" style="border:1px solid #40506a;border-radius:12px;padding:14px;margin:16px 0">
+<h3>UPI Payment Assistant</h3>
+<p>Prepare a payment and open your UPI app. Check the receiver and amount there before approving.</p>
+<input id="payeeName" placeholder="Receiver name">
+<input id="payeeVpa" placeholder="Receiver UPI ID (example@bank)">
+<input id="payAmount" type="number" min="1" step="0.01" placeholder="Amount in INR">
+<input id="payNote" placeholder="Payment note (optional)">
+<button id="openUpi" type="button">Continue to UPI app</button>
+<p id="payStatus" aria-live="polite"></p>
+<hr style="border-color:#40506a">
+<h3>Electricity Bill Payment</h3>
+<p>Bill fetch and payment will be enabled after AURA is connected to an authorised Bharat Connect/BBPS partner. It is not active yet.</p>
+</section>
 <textarea id="message" placeholder="Namaste AURA, introduce yourself."></textarea>
 <button id="send">Send</button><div id="reply">AURA's reply will appear here.</div>
 <small>Your conversation context is saved to your own account only.</small>
@@ -106,6 +119,22 @@ async function startAURA() {
    finally { $("login").disabled = false; }
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
+  $("openUpi").onclick=()=>{
+   const name=$("payeeName").value.trim();
+   const vpa=$("payeeVpa").value.trim();
+   const amount=Number($("payAmount").value);
+   const note=$("payNote").value.trim();
+   if(!name || !/^[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}$/.test(vpa) || !Number.isFinite(amount) || amount<=0){
+    $("payStatus").textContent="Receiver name, valid UPI ID, and amount are required.";
+    return;
+   }
+   const summary="Open your UPI app to pay ₹"+amount.toFixed(2)+" to "+name+" ("+vpa+"). Check all details in the UPI app before approving.";
+   if(!window.confirm(summary)) return;
+   const params=new URLSearchParams({pa:vpa,pn:name,am:amount.toFixed(2),cu:"INR"});
+   if(note) params.set("tn",note);
+   $("payStatus").textContent="Opening available UPI apps. Payment is not complete until you approve it in your UPI app.";
+   window.location.href="upi://pay?"+params.toString();
+  };
   $("send").onclick=async()=>{
    const message=$("message").value.trim(); if(!message)return;
    $("send").disabled=true;$("reply").textContent="AURA is thinking...";
