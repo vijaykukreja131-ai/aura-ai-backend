@@ -388,6 +388,11 @@ app.post("/api/chat", async (req, res) => {
     }
     let savedProfile = profileResult.data?.memory_text || "";
     const saved = conversationResult.data;
+    const archiveResult = await supabase.from("aura_conversation_archive").select("role,content").eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
+    const archiveRows = archiveResult.data || [];
+    const queryWords = message.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3);
+    const recalledContext = archiveRows.map(row => ({ role: row.role, content: row.content, score: queryWords.filter(word => row.content.toLowerCase().includes(word)).length })).filter(row => row.score > 0).sort((a,b) => b.score-a.score).slice(0,5).reverse().map(row => row.role + ": " + row.content.slice(0,600)).join(String.fromCharCode(10));
+    if (recalledContext) savedProfile = savedProfile + String.fromCharCode(10) + "Relevant older conversation: " + recalledContext;
     const rememberRequest = message.toLowerCase().includes('yaad rakh') || message.toLowerCase().includes('remember') || message.toLowerCase().includes('save this');
     const lowerMessage = message.toLowerCase();
     const autoMemorySignal = ['mera naam','my name is','mera business','my business','my project','our project','mujhe pasand','i prefer','i like','i dislike','decided','finalized','aage se','ab se','mera goal','my goal'].some(term => lowerMessage.includes(term));
