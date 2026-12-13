@@ -23,10 +23,13 @@ const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 app.get("/", (req, res) => res.json({ app: "AURA AI", status: "Backend is running" }));
 
 app.get("/test", (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.set("Pragma", "no-cache");
+  res.set("Expires", "0");
   res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AURA AI</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2'"></script>
 <style>
 body{font-family:Arial,sans-serif;background:#101827;color:#fff;padding:22px;max-width:650px;margin:auto}
 h2{color:#9bbcff}input,textarea{width:100%;padding:13px;box-sizing:border-box;border-radius:10px;font-size:16px;margin:6px 0}
