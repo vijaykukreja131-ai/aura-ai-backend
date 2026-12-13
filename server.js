@@ -56,7 +56,13 @@ app.get("/test", (req, res) => {
 <p>Bill fetch and payment will be enabled after AURA is connected to an authorised Bharat Connect/BBPS partner. It is not active yet.</p>
 </section>
 <textarea id="message" placeholder="Namaste AURA, introduce yourself."></textarea>
-<button id="send">Send</button><div id="reply">AURA's reply will appear here.</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button id="mic" type="button">🎙️ Speak</button>
+<button id="voiceToggle" type="button">🔊 Voice: ON</button>
+<button id="stopVoice" type="button">Stop voice</button>
+<button id="send">Send</button>
+</div>
+<p id="voiceStatus" aria-live="polite">Voice ready. Tap Speak and allow microphone access.</p><div id="reply">AURA's reply will appear here.</div>
 <small>Your conversation context is saved to your own account only.</small>
 </section>
 <script>
@@ -119,6 +125,47 @@ async function startAURA() {
    finally { $("login").disabled = false; }
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
+  let voiceEnabled = true;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  if (SpeechRecognition) {
+   recognition = new SpeechRecognition();
+   recognition.lang = "hi-IN";
+   recognition.interimResults = false;
+   recognition.maxAlternatives = 1;
+   recognition.onstart = () => $("voiceStatus").textContent = "Listening... boliye.";
+   recognition.onresult = event => {
+    $("message").value = event.results[0][0].transcript;
+    $("voiceStatus").textContent = "Aapki baat likh di hai. Send dabayein.";
+   };
+   recognition.onerror = event => $("voiceStatus").textContent = "Microphone: " + event.error + ". Permission aur internet check karein.";
+  } else {
+   $("mic").disabled = true;
+   $("voiceStatus").textContent = "Voice input supported nahi hai. Chrome Android use karein.";
+  }
+  function speakAURA(text) {
+   if (!voiceEnabled || !("speechSynthesis" in window)) return;
+   window.speechSynthesis.cancel();
+   const utterance = new SpeechSynthesisUtterance(text);
+   utterance.lang = /[\\u0900-\\u097F]/.test(text) ? "hi-IN" : "en-IN";
+   const voices = window.speechSynthesis.getVoices();
+   const matching = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith(utterance.lang.toLowerCase()));
+   const preferred = matching.find(v => /male|man|ravi|hemant/i.test(v.name));
+   if (preferred || matching[0]) utterance.voice = preferred || matching[0];
+   utterance.rate = 1;
+   utterance.pitch = 0.9;
+   window.speechSynthesis.speak(utterance);
+  }
+  $("mic").onclick=()=>{
+   if (!recognition) return;
+   try { recognition.start(); } catch(e) { $("voiceStatus").textContent = "Ek pal baad dobara tap karein."; }
+  };
+  $("voiceToggle").onclick=()=>{
+   voiceEnabled = !voiceEnabled;
+   $("voiceToggle").textContent = voiceEnabled ? "🔊 Voice: ON" : "🔇 Voice: OFF";
+   if (!voiceEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  };
+  $("stopVoice").onclick=()=>{ if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
   $("openUpi").onclick=()=>{
    const name=$("payeeName").value.trim();
    const vpa=$("payeeVpa").value.trim();
@@ -144,6 +191,7 @@ async function startAURA() {
     const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({message})});
     const data=await response.json();
     $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\\n");
+    if (response.ok && data.reply) speakAURA(data.reply);
    }catch(e){$("reply").textContent="Connection error: "+e.message;}
    finally{$("send").disabled=false;}
   };
