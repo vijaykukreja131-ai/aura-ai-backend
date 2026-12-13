@@ -216,30 +216,18 @@ app.post("/api/chat", async (req, res) => {
       console.error("Memory save error:", saveError.message);
       return res.status(500).json({ error: "Reply generated, but private memory could not be saved." });
     }
-    const memoryPrompt = [
-      "Maintain concise long-term personal memory for this AURA user.",
-      "Keep stable useful facts, preferences, ongoing projects, and explicit decisions.",
-      "Never store passwords, API keys, OTPs, financial account numbers, or highly sensitive personal data.",
-      "Do not infer facts. Preserve prior facts unless clearly corrected.",
-      "Return only the complete updated memory as plain text, maximum 1800 characters.",
-      "Existing memory:", savedProfile || "(none)",
-      "Latest user message:", message.trim(),
-      "AURA reply:", reply
-    ].join("\\n");
-    try {
-      const memoryResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: memoryPrompt }] }], generationConfig: { maxOutputTokens: 700, temperature: 0.2 } }),
-        signal: AbortSignal.timeout(20000)
-      });
-      if (!memoryResponse.ok) throw new Error("Memory model request failed: " + memoryResponse.status);
-      const memoryData = await memoryResponse.json();
-      const nextMemory = (memoryData.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("\\n").trim().slice(0, 6000);
-      if (nextMemory) {
-        const { error } = await supabase.from("aura_user_memory").upsert({ user_id: userId, memory_text: nextMemory, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-        if (error) throw error;
+    const rememberRequest = /\\b(yaad rakhna|yaad rakh|remember this|please remember|save this)\\b/i.test(message);
+    if (rememberRequest) {
+      const fact = message.trim().slice(0, 1000);
+      const combinedMemory = [savedProfile, fact].filter(Boolean).join("\\n").slice(-6000);
+      const { error: memorySaveError } = await supabase.from("aura_user_memory").upsert({
+        user_id: userId, memory_text: combinedMemory, updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (memorySaveError) {
+        console.error("Long-term memory save failed:", memorySaveError.message);
+        return res.status(500).json({ error: "Reply generated, but long-term memory could not be saved: " + memorySaveError.message });
       }
-    } catch (memoryError) { console.error("Long-term memory update failed:", memoryError.message); }
+    }
     res.json({ app: "AURA AI", reply });
   } catch (error) {
     console.error("Server error:", error.message);
