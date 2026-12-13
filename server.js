@@ -192,8 +192,11 @@ async function startAURA() {
    recognition.maxAlternatives = 1;
    recognition.onstart = () => $("voiceStatus").textContent = "Listening... boliye.";
    recognition.onresult = event => {
-    $("message").value = event.results[0][0].transcript;
-    $("voiceStatus").textContent = "Aapki baat likh di hai. Send dabayein.";
+    const spokenMessage = event.results[0][0].transcript.trim();
+    $("message").value = spokenMessage;
+    $("voiceStatus").textContent = "Aapki baat samajh li. AURA jawab de rahi hai...";
+    // Voice input is sent automatically; the reply is also spoken when Voice is ON.
+    $("send").click();
    };
    recognition.onerror = event => $("voiceStatus").textContent = "Microphone: " + event.error + ". Permission aur internet check karein.";
   } else {
