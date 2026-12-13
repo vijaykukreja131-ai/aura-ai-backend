@@ -278,19 +278,17 @@ app.post("/api/chat", async (req, res) => {
     if (authError || !userData.user) return res.status(401).json({ error: "Session expired. Please sign in again." });
     const userId = userData.user.id;
 
-    const { data: profileMemory, error: profileReadError } = await supabase
-      .from("aura_user_memory").select("memory_text")
-      .eq("user_id", userId).maybeSingle();
-    if (profileReadError) return res.status(500).json({ error: "Could not read your long-term memory." });
-    const savedProfile = profileMemory?.memory_text || "";
-
-    const { data: saved, error: readError } = await supabase
-      .from("aura_memories").select("memory_value")
-      .eq("user_id", userId).eq("memory_key", "conversation_context").maybeSingle();
-    if (readError) {
-      console.error("Memory read error:", readError.message);
+    const [profileResult, conversationResult] = await Promise.all([
+      supabase.from("aura_user_memory").select("memory_text").eq("user_id", userId).maybeSingle(),
+      supabase.from("aura_memories").select("memory_value").eq("user_id", userId).eq("memory_key", "conversation_context").maybeSingle()
+    ]);
+    if (profileResult.error) return res.status(500).json({ error: "Could not read your long-term memory." });
+    if (conversationResult.error) {
+      console.error("Memory read error:", conversationResult.error.message);
       return res.status(500).json({ error: "Could not read your private memory." });
     }
+    const savedProfile = profileResult.data?.memory_text || "";
+    const saved = conversationResult.data;
     let history = [];
     if (saved?.memory_value) {
       try { history = JSON.parse(saved.memory_value); if (!Array.isArray(history)) history = []; }
@@ -298,7 +296,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // Keep only the most recent turns so requests stay small and fast.
-    const recentHistory = history.slice(-20);
+    const recentHistory = history.slice(-8);
     const contents = [...recentHistory, { role: "user", parts: [{ text: message.trim() }] }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
     const geminiOptions = {
@@ -312,7 +310,7 @@ app.post("/api/chat", async (req, res) => {
             "Help with lawful everyday tasks, including electricity-bill payment guidance and UPI payment preparation. Never refuse merely because a task involves paying a bill or sending money. Be truthful about available integrations: AURA currently has a UPI payment form that can open a UPI app after the user enters and confirms recipient and amount; the user must verify details and approve payment inside their UPI app. AURA is NOT yet connected to a Bharat Connect/BBPS provider, so it cannot fetch or pay an electricity bill directly. For electricity bills, offer to guide the user step by step and explain that direct bill fetch/payment will work only after an authorised BBPS partner is integrated. Never claim a payment is completed unless a trusted confirmation is received. Never ask for UPI PIN, OTP, passwords, or banking secrets. Help with lawful tasks; refuse assistance that enables harm, crime, or unauthorized access."
           }] },
           contents,
-          generationConfig: { maxOutputTokens: 512 }
+          generationConfig: { maxOutputTokens: 384 }
         }),
         signal: AbortSignal.timeout(60000)
       };
@@ -335,7 +333,7 @@ app.post("/api/chat", async (req, res) => {
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
 
-    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-20);
+    const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-8);
     const { error: saveError } = await supabase.from("aura_memories").upsert({
       user_id: userId,
       memory_key: "conversation_context",
