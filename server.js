@@ -452,6 +452,10 @@ app.post("/api/chat", async (req, res) => {
     if (!response.ok) {
       console.error("Gemini API error:", data);
       const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
+      if (response.status === 429 && externalWebResults.length) {
+        const webReply = 'Gemini quota abhi khatam hai, lekin internet search se ye latest results mile hain: ' + externalWebResults.map((item, index) => (index + 1) + '. ' + item.title + ' - ' + item.content.slice(0, 500)).join(' | ');
+        return res.json({ app: 'AURA AI', reply: webReply, sources: externalWebResults, webSearchUsed: true, aiSummaryUnavailable: true });
+      }
       if (response.status === 429) {
         return res.status(429).json({
           error: "AURA AI quota temporarily exhausted.",
