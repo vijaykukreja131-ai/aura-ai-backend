@@ -50,8 +50,14 @@ textarea{min-height:100px}button{margin:7px 5px 7px 0;padding:12px 18px;border:0
 <script>
 const SUPABASE_URL = "https://ijoexggyqgsilokrjlml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GlrAnc5Cw-1cZMdqtZhOKw_7pfqYrIj";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
+if (!window.supabase || typeof window.supabase.createClient !== "function") {
+ $("authmsg").textContent = "Login system did not load. Check internet connection, then refresh this page.";
+ $("signup").disabled = true;
+ $("login").disabled = true;
+ throw new Error("Supabase browser library did not load.");
+}
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 async function showSession(){
  const {data:{session}} = await sb.auth.getSession();
  $("auth").style.display = session ? "none" : "block";
@@ -60,14 +66,24 @@ async function showSession(){
 }
 $("signup").onclick = async()=>{
  $("authmsg").textContent="Creating account...";
- const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:window.location.origin+"/test"}});
- $("authmsg").textContent=error?error.message:"Account created. If email confirmation is enabled, verify your email, then sign in.";
+ $("signup").disabled = true;
+ try {
+  const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:window.location.origin+"/test"}});
+  $("authmsg").textContent=error?("Signup error: "+error.message):"Account created. If email confirmation is enabled, verify your email, then sign in.";
+ } catch(e) {
+  $("authmsg").textContent="Signup failed: "+(e.message || "Network or browser error.");
+ } finally { $("signup").disabled = false; }
 };
 $("login").onclick = async()=>{
  $("authmsg").textContent="Signing in...";
- const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
- $("authmsg").textContent=error?error.message:"Signed in.";
- await showSession();
+ $("login").disabled = true;
+ try {
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  $("authmsg").textContent=error?("Sign-in error: "+error.message):"Signed in.";
+  if (!error) await showSession();
+ } catch(e) {
+  $("authmsg").textContent="Sign-in failed: "+(e.message || "Network or browser error.");
+ } finally { $("login").disabled = false; }
 };
 $("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
 $("send").onclick=async()=>{
