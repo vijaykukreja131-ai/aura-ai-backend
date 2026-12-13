@@ -58,6 +58,7 @@ app.get("/test", (req, res) => {
 <textarea id="message" placeholder="Namaste AURA, introduce yourself."></textarea>
 <div style="display:flex;gap:8px;flex-wrap:wrap">
 <button id="mic" type="button">🎙️ Speak</button>
+<button id="wakeMode" type="button">Enable wake words</button>
 <button id="voiceToggle" type="button">🔊 Voice: ON</button>
 <button id="stopVoice" type="button">Stop voice</button>
 <button id="send">Send</button>
@@ -126,6 +127,53 @@ async function startAURA() {
   };
   $("logout").onclick=async()=>{await sb.auth.signOut();await showSession();};
   let voiceEnabled = true;
+  let auraAwake = false;
+  let wakeRecognition = null;
+  let wakeModeOn = false;
+  function sayStatus(text) { $("voiceStatus").textContent = text; }
+  function sayAURA(text) {
+   if (!voiceEnabled || !("speechSynthesis" in window)) return;
+   window.speechSynthesis.cancel();
+   const u = new SpeechSynthesisUtterance(text);
+   u.lang = "en-IN";
+   u.pitch = 0.9;
+   window.speechSynthesis.speak(u);
+  }
+  function startWakeMode() {
+   if (!SpeechRecognition) { sayStatus("Wake words supported nahi. Chrome Android use karein."); return; }
+   if (wakeRecognition) { try { wakeRecognition.stop(); } catch(e) {} }
+   wakeRecognition = new SpeechRecognition();
+   wakeRecognition.lang = "en-IN";
+   wakeRecognition.continuous = true;
+   wakeRecognition.interimResults = false;
+   wakeRecognition.onresult = event => {
+    const phrase = event.results[event.results.length - 1][0].transcript.toLowerCase().trim();
+    if (/(aura|ora|aur[a]?)[ ,]*(active|activate|wake)/i.test(phrase)) {
+     if (!auraAwake) { auraAwake = true; sayStatus("AURA active hai. Boliye."); sayAURA("Yes, active. I'm listening."); }
+     const rest = phrase.replace(/(aura|ora|aur[a]?)[ ,]*(active|activate|wake)/i, "").trim();
+     if (rest.length > 2) { $("message").value = rest; $("send").click(); }
+     return;
+    }
+    if (/(aura|ora|aur[a]?)[ ,]*(rest|sleep|stop)/i.test(phrase)) {
+     auraAwake = false; sayStatus("AURA rest mode mein hai."); sayAURA("Okay, going to rest."); return;
+    }
+    if (auraAwake && phrase) { $("message").value = phrase; $("send").click(); }
+   };
+   wakeRecognition.onerror = event => sayStatus("Wake word mic: " + event.error + ". Screen khuli rakhein aur mic permission dein.");
+   wakeRecognition.onend = () => {
+    if (wakeModeOn) { try { wakeRecognition.start(); } catch(e) {} }
+   };
+   try { wakeRecognition.start(); wakeModeOn = true; $("wakeMode").textContent = "Disable wake words"; sayStatus("Wake words active. Boliye: AURA Active."); }
+   catch(e) { sayStatus("Mic start nahi hua. Button dobara dabayein."); }
+  }
+  $("wakeMode").onclick=()=>{
+   if (wakeModeOn) {
+    wakeModeOn = false; auraAwake = false;
+    if (wakeRecognition) wakeRecognition.stop();
+    $("wakeMode").textContent = "Enable wake words";
+    sayStatus("Wake words disabled.");
+   } else startWakeMode();
+  };
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
   if (SpeechRecognition) {
@@ -192,6 +240,7 @@ async function startAURA() {
     const data=await response.json();
     $("reply").textContent=response.ok?(data.reply||"No reply received."):[data.error||"Request failed.",data.providerStatus?("Provider HTTP: "+data.providerStatus):"",data.providerMessage?("Provider detail: "+data.providerMessage):""].filter(Boolean).join("\\n");
     if (response.ok && data.reply) speakAURA(data.reply);
+    if (response.ok && data.reply && auraAwake) { /* spoken response handled by voice control */ }
    }catch(e){$("reply").textContent="Connection error: "+e.message;}
    finally{$("send").disabled=false;}
   };
