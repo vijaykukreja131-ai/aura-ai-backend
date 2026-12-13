@@ -145,7 +145,7 @@ app.post("/api/chat", async (req, res) => {
       console.error("Gemini API error:", data);
       return res.status(502).json({ error: "AI service could not process your request." });
     }
-    const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\\n");
+    const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
 
     const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-20);
