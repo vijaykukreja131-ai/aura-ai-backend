@@ -269,18 +269,33 @@ async function startAURA() {
    wakeRecognition.lang = "en-IN";
    wakeRecognition.continuous = true;
    wakeRecognition.interimResults = false;
+   wakeRecognition.maxAlternatives = 3;
    wakeRecognition.onresult = event => {
-    const phrase = event.results[event.results.length - 1][0].transcript.toLowerCase().trim();
-    if (/(aura|ora|aur[a]?)[ ,]*(active|activate|wake)/i.test(phrase)) {
-     if (!auraAwake) { auraAwake = true; sayStatus("AURA active hai. Boliye."); sayAURA("Yes, active. I'm listening."); }
-     const rest = phrase.replace(/(aura|ora|aur[a]?)[ ,]*(active|activate|wake)/i, "").trim();
+    const result = event.results[event.results.length - 1];
+    const phrase = (result && result[0] ? result[0].transcript : "").toLowerCase().trim();
+    if (!phrase) return;
+    const wakePattern = /(?:aura|ora|aur[a]?)[, ]*(?:active|activate|wake)/i;
+    const sleepPattern = /(?:aura|ora|aur[a]?)[, ]*(?:rest|sleep|stop)/i;
+    if (wakePattern.test(phrase)) {
+     const rest = phrase.replace(wakePattern, "").trim();
+     if (!auraAwake) {
+      auraAwake = true;
+      $("message").value = rest || "AURA active";
+      sayStatus("AURA active hai. Boliye.");
+      sayAURA("Yes, active. I'm listening.");
+     }
      if (rest.length > 2) { $("message").value = rest; $("send").click(); }
      return;
     }
-    if (/(aura|ora|aur[a]?)[ ,]*(rest|sleep|stop)/i.test(phrase)) {
-     auraAwake = false; sayStatus("AURA rest mode mein hai."); sayAURA("Okay, going to rest."); return;
+    if (sleepPattern.test(phrase)) {
+     auraAwake = false; $("message").value = phrase;
+     sayStatus("AURA rest mode mein hai."); sayAURA("Okay, going to rest."); return;
     }
-    if (auraAwake && phrase) { $("message").value = phrase; $("send").click(); }
+    if (auraAwake) {
+     $("message").value = phrase;
+     sayStatus("Aapne kaha: " + phrase + ". AURA jawab de rahi hai...");
+     $("send").click();
+    }
    };
    wakeRecognition.onerror = event => sayStatus("Wake word mic: " + event.error + ". Screen khuli rakhein aur mic permission dein.");
    wakeRecognition.onend = () => {
