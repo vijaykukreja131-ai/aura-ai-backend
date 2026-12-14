@@ -257,6 +257,7 @@ async function startAURA() {
      .replace(/^\s*[-•]\s*/gm, "")
      .replace(/(?<!\d)\.(?!\d)/g, " ")
      .replace(/[,:;!?()[\]{}]/g, " ")
+     .replace(/\bhi\b/gi, "hee") // Speak Romanized Hindi emphasis word "hi" as "hee"; display text stays unchanged.
      .replace(/\s+/g, " ")
      .trim();
     if (!clean) continue;
