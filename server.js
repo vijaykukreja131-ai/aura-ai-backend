@@ -421,8 +421,16 @@ app.post("/api/chat", async (req, res) => {
     const saved = conversationResult.data;
     const archiveResult = await supabase.from("aura_conversation_archive").select("role,content").eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
     const archiveRows = archiveResult.data || [];
-    const queryWords = message.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3);
-    const recalledContext = archiveRows.map(row => ({ role: row.role, content: row.content, score: queryWords.filter(word => row.content.toLowerCase().includes(word)).length })).filter(row => row.score > 0).sort((a,b) => b.score-a.score).slice(0,5).reverse().map(row => row.role + ": " + row.content.slice(0,600)).join(String.fromCharCode(10));
+    const queryWords = message.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3 && !["what","when","where","which","with","that","this","from","have","your","meri","mera","mere","kya","kaise","abhi","aaj","mujhe","tum","karo","karna","help"].includes(word));
+    const recalledContext = queryWords.length < 2 ? "" : archiveRows
+      .filter(row => row.role === "user")
+      .map(row => ({ role: row.role, content: row.content, score: queryWords.filter(word => row.content.toLowerCase().includes(word)).length }))
+      .filter(row => row.score >= 2)
+      .sort((a,b) => b.score-a.score)
+      .slice(0,2)
+      .reverse()
+      .map(row => "User previously said: " + row.content.slice(0,400))
+      .join(String.fromCharCode(10));
     const rememberRequest = message.toLowerCase().includes('yaad rakh') || message.toLowerCase().includes('remember') || message.toLowerCase().includes('save this');
     const lowerMessage = message.toLowerCase();
     const autoMemorySignal = ['mera naam','my name is','mera business','my business','my project','our project','mujhe pasand','i prefer','i like','i dislike','decided','finalized','aage se','ab se','mera goal','my goal'].some(term => lowerMessage.includes(term));
@@ -442,12 +450,12 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // Keep only the most recent turns so requests stay small and fast.
-    const recentHistory = history.slice(-30);
+    const recentHistory = history.slice(-12);
     const userParts = [{ text: message.trim() || "Please describe this photo in detail. Identify visible objects and any readable text. Do not guess uncertain details." }];
     if (image) userParts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
     const contents = [...recentHistory, { role: "user", parts: userParts }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-     const needsLiveSearch = /\b(live|real[- ]?time|latest|today|now|current|breaking|news|score|match|weather|forecast|price|rate|stock|share price|abhi|aaj|mausam|live score|internet|search|online|web|recent|update|khabar|taaza|haal chaal)\b/i.test(message);
+     const needsLiveSearch = /\\b(latest|current|breaking|news|live score|weather|forecast|stock price|share price|exchange rate|today's rate|real[- ]?time|search the web|look up online|internet par search|aaj ka mausam|aaj ki khabar|taaza khabar)\\b/i.test(message);
     let externalWebResults = [];
     if (needsLiveSearch && process.env.TAVILY_API_KEY) {
       try {
@@ -461,7 +469,7 @@ app.post("/api/chat", async (req, res) => {
         headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:
-            "You are AURA AI, a conversational personal assistant. Understand natural Romanized Hindi, Hinglish, Hindi speech-to-text errors, short phrases, incomplete sentences, and follow-up references such as this, that, or previous answer. Use recent conversation context to infer the intended meaning; do not treat every message as a new topic. If the meaning is reasonably clear, answer directly. If genuinely unclear, ask only one short clarification instead of guessing. When the user asks to continue or says a previous answer was incomplete, continue from the last relevant point and do not restart. By default, reply in concise, natural Romanized Hindi; follow English or another requested language. Use correct Hindi grammar and natural everyday phrasing. Carefully distinguish similar-sounding words with different meanings, especially hi (ही) versus hai (है), hain (हैं), hoon (हूँ), and ki (कि) versus kee (की); never substitute one for another. Before sending, silently proofread Hindi word choice, grammar, gender, and verb agreement. Do not translate English word-for-word into awkward Hindi. Answer in a few useful sentences unless asked for detail. For electricity-bill requests, never give a vague or unfinished reply: clearly say direct bill fetch/payment is not connected yet, offer step-by-step help through the electricity provider official website/app, and ask only which state and electricity provider they use. Do not ask them to post consumer number, OTP, password, or full bill details in chat. " +
+            "You are AURA AI, a conversational personal assistant. Understand natural Romanized Hindi, Hinglish, Hindi speech-to-text errors, short phrases, incomplete sentences, and follow-up references such as this, that, or previous answer. Use recent conversation context to infer the intended meaning; do not treat every message as a new topic. If the meaning is reasonably clear, answer directly. If genuinely unclear, ask only one short clarification instead of guessing. When the user asks to continue or says a previous answer was incomplete, continue from the last relevant point and do not restart. By default, reply in concise, natural Romanized Hindi; follow English or another requested language. Use correct Hindi grammar and natural everyday phrasing. Carefully distinguish similar-sounding words with different meanings, especially hi (ही) versus hai (है), hain (हैं), hoon (हूँ), and ki (कि) versus kee (की); never substitute one for another. Before sending, silently proofread Hindi word choice, grammar, gender, and verb agreement. Do not translate English word-for-word into awkward Hindi. Answer in a few useful sentences unless asked for detail. Never dump raw search snippets, source titles, archive excerpts, or internal diagnostic text as the answer. If the AI quota is unavailable, show only the short quota notice returned by the server; do not substitute unverified search snippets. Treat archived context as optional background and ignore it unless directly relevant to the current question. For electricity-bill requests, never give a vague or unfinished reply: clearly say direct bill fetch/payment is not connected yet, offer step-by-step help through the electricity provider official website/app, and ask only which state and electricity provider they use. Do not ask them to post consumer number, OTP, password, or full bill details in chat. " +
             "Relevant older conversation archive excerpts: " + (recalledContext || "None found.") + ". Prefer newer explicit decisions over older conflicting ones. " +
             "Live internet search results: " + (externalWebResults.length ? JSON.stringify(externalWebResults) : "No external search results available.") + ". Use these as current evidence and cite the supplied URLs in the sources list. " +
             "Use recent conversation history and this user's saved long-term personal memory when relevant: " +
@@ -485,10 +493,6 @@ app.post("/api/chat", async (req, res) => {
     if (!response.ok) {
       console.error("Gemini API error:", data);
       const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
-      if (response.status === 429 && externalWebResults.length) {
-        const webReply = 'Gemini quota abhi khatam hai, lekin internet search se ye latest results mile hain: ' + externalWebResults.map((item, index) => (index + 1) + '. ' + item.title + ' - ' + item.content.slice(0, 500)).join(' | ');
-        return res.json({ app: 'AURA AI', reply: webReply, sources: externalWebResults, webSearchUsed: true, aiSummaryUnavailable: true });
-      }
       if (response.status === 429) {
         return res.status(429).json({
           error: "AURA AI quota temporarily exhausted.",
