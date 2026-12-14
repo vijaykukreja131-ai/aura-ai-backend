@@ -301,7 +301,7 @@ async function startAURA() {
    wakeRecognition.onend = () => {
     if (wakeModeOn && !isSpeaking) { try { wakeRecognition.start(); } catch(e) {} }
    };
-   try { wakeModeOn = true; keepScreenAwake(); wakeRecognition.start(); $("wakeMode").textContent = "Disable wake words"; sayStatus("AURA active mode ready. Screen khuli rakhein; listening on."); }
+   try { wakeModeOn = true; keepScreenAwake(); wakeRecognition.start(); $("wakeMode").textContent = "Disable wake words"; sayStatus("AURA active mode ready. Screen khuli rakhein; listening on."); sayAURA("AURA active. I am listening."); }
    catch(e) { sayStatus("Mic start nahi hua. Button dobara dabayein."); }
   }
   $("wakeMode").onclick=()=>{
