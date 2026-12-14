@@ -251,15 +251,7 @@ async function startAURA() {
    const chunks = String(text).match(/[^.!?।]+[.!?।]*/g) || [String(text)];
    speechQueue = [];
    for (const sentence of chunks) {
-    // Clean Markdown and decorative punctuation for speech only; keep the on-screen reply unchanged.
-    const clean = sentence
-     .replace(/[*#_\\x60~>|]/g, " ")
-     .replace(/^\s*[-•]\s*/gm, "")
-     .replace(/(?<!\d)\.(?!\d)/g, " ")
-     .replace(/[,:;!?()[\]{}]/g, " ")
-     .replace(/\bhi\b/gi, "hee") // Speak Romanized Hindi emphasis word "hi" as "hee"; display text stays unchanged.
-     .replace(/\s+/g, " ")
-     .trim();
+    const clean = sentence.trim();
     if (!clean) continue;
     // Keep each Android TTS utterance short to prevent long replies being cut off.
     for (let i = 0; i < clean.length; i += 220) {
@@ -327,19 +319,12 @@ async function startAURA() {
    $("voiceStatus").textContent = "Voice input supported nahi hai. Chrome Android use karein.";
   }
   function speakAURA(text) {
-   const lang = "hi-IN";
+   const lang = /[\\u0900-\\u097F]/.test(text) ? "hi-IN" : "en-IN";
    speakText(text, lang);
   }
   $("mic").onclick=()=>{
-   if (!recognition) { sayStatus("Chrome voice recognition available nahi hai."); return; }
-   if (wakeModeOn) {
-    wakeModeOn = false; auraAwake = false;
-    if (wakeRecognition) { try { wakeRecognition.stop(); } catch(e) {} }
-    $("wakeMode").textContent = "Enable wake words";
-    releaseScreenAwake();
-   }
-   try { recognition.start(); }
-   catch(e) { $("voiceStatus").textContent = "Mic start nahi hua: " + (e.message || "Permission check karein."); }
+   if (!recognition) return;
+   try { recognition.start(); } catch(e) { $("voiceStatus").textContent = "Ek pal baad dobara tap karein."; }
   };
   $("voiceToggle").onclick=()=>{
    voiceEnabled = !voiceEnabled;
