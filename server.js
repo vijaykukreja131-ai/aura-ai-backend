@@ -16,6 +16,8 @@ app.use("/api", rateLimit({
 
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.GEMINI_API_KEY;
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const OPENAI_MODEL = "gpt-4.1-mini";
 const MODEL = "gemini-3.5-flash-lite";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
@@ -399,7 +401,7 @@ startAURA();
 
 app.post("/api/chat", async (req, res) => {
   try {
-    if (!API_KEY) return res.status(500).json({ error: "AI API key is not configured." });
+    if (!OPENAI_API_KEY && !API_KEY) return res.status(500).json({ error: "No AI API key is configured." });
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
       return res.status(500).json({ error: "Memory service is not configured yet." });
     }
@@ -497,34 +499,64 @@ app.post("/api/chat", async (req, res) => {
         }),
         signal: AbortSignal.timeout(60000)
       };
+
+    let data;
     let response;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      response = await fetch(geminiUrl, geminiOptions);
-      // Never retry quota errors: retries consume more requests without restoring quota.
-      if (response.status === 429 || ![500, 502, 503, 504].includes(response.status) || attempt === 1) break;
-      await new Promise(resolve => setTimeout(resolve, 1200));
-    }
-    const data = await response.json();
-    if (!response.ok) {
-      console.error("Gemini API error:", data);
-      const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
-      if (response.status === 429) {
-        return res.status(429).json({
+    if (OPENAI_API_KEY) {
+      const prompt = JSON.parse(geminiOptions.body).systemInstruction.parts[0].text;
+      const input = [{ role: "system", content: prompt }];
+      for (const item of recentHistory) {
+        const role = item.role === "model" ? "assistant" : "user";
+        const content = (item.parts || []).map(part => {
+          if (part.text) return { type: "input_text", text: part.text };
+          if (part.inline_data && part.inline_data.data) return { type: "input_image", image_url: "data:" + (part.inline_data.mime_type || "image/jpeg") + ";base64," + part.inline_data.data };
+          return null;
+        }).filter(Boolean);
+        if (content.length) input.push({ role, content });
+      }
+      const currentContent = [{ type: "input_text", text: message.trim() || "Please describe this photo in detail. Identify visible objects and any readable text. Do not guess uncertain details." }];
+      if (image) currentContent.push({ type: "input_image", image_url: "data:" + image.mimeType + ";base64," + image.data });
+      input.push({ role: "user", content: currentContent });
+      response = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + OPENAI_API_KEY },
+        body: JSON.stringify({ model: OPENAI_MODEL, input, max_output_tokens: 384 }),
+        signal: AbortSignal.timeout(60000)
+      });
+      data = await response.json();
+      if (!response.ok) {
+        console.error("OpenAI API error:", data);
+        return res.status(response.status === 429 ? 429 : 502).json({
+          error: "OpenAI API request failed.",
+          providerStatus: response.status,
+          providerMessage: data?.error?.message || "Check OpenAI API billing, credits, and API key."
+        });
+      }
+      const openAIReply = (data.output || []).flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text || "").join("\n") || data.output_text || "";
+      data = { candidates: [{ content: { parts: [{ text: openAIReply }] }, groundingMetadata: {} }] };
+    } else {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        response = await fetch(geminiUrl, geminiOptions);
+        if (response.status === 429 || ![500, 502, 503, 504].includes(response.status) || attempt === 1) break;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+      data = await response.json();
+      if (!response.ok) {
+        console.error("Gemini API error:", data);
+        const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
+        if (response.status === 429) return res.status(429).json({
           error: "AURA AI quota temporarily exhausted.",
           providerStatus: 429,
           providerMessage: "Google AI Studio ki request limit abhi khatam hai. AURA code theek hai; quota reset ya plan limit update hone par service phir chalegi. Koi payment apne aap nahi ki gayi."
         });
+        return res.status(502).json({ error: "Gemini API request failed.", providerStatus: response.status, providerMessage });
       }
-      return res.status(502).json({
-        error: "Gemini API request failed.",
-        providerStatus: response.status,
-        providerMessage
-      });
     }
     const reply = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
     const grounding = data.candidates?.[0]?.groundingMetadata || data.candidates?.[0]?.grounding_metadata || {};
     const sources = (grounding.groundingChunks || grounding.grounding_chunks || []).map(chunk => chunk.web || chunk).filter(item => item && (item.uri || item.url)).map(item => ({ title: item.title || "Web source", url: item.uri || item.url })).slice(0, 6);
+
 
     await supabase.from('aura_conversation_archive').insert([{user_id:userId,role:'user',content:message.trim()},{user_id:userId,role:'model',content:reply}]);
     const updatedHistory = [...contents, { role: "model", parts: [{ text: reply }] }].slice(-60);
