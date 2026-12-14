@@ -470,7 +470,7 @@ app.post("/api/chat", async (req, res) => {
     if (image) userParts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
     const contents = [...recentHistory, { role: "user", parts: userParts }];
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-     const needsLiveSearch = /\\b(latest|current|breaking|news|live score|weather|forecast|stock price|share price|exchange rate|today's rate|real[- ]?time|search the web|look up online|internet par search|aaj ka mausam|aaj ki khabar|taaza khabar)\\b/i.test(message);
+    const needsLiveSearch = /\b(latest|current|breaking|news|live score|weather|forecast|stock price|share price|exchange rate|today(?:'s)? rate|real[- ]?time|search(?: the)? web|look up online|internet par search|online check|check online|price|rate|availability|available now|aaj|abhi|taaza|naya update|recent update|market price|product price|company details|website)\b/i.test(message);
     let externalWebResults = [];
     if (needsLiveSearch && process.env.TAVILY_API_KEY) {
       try {
