@@ -556,6 +556,7 @@ app.post("/api/chat", async (req, res) => {
     if (!reply) return res.status(502).json({ error: "No response received from AI." });
     const grounding = data.candidates?.[0]?.groundingMetadata || data.candidates?.[0]?.grounding_metadata || {};
     const sources = (grounding.groundingChunks || grounding.grounding_chunks || []).map(chunk => chunk.web || chunk).filter(item => item && (item.uri || item.url)).map(item => ({ title: item.title || "Web source", url: item.uri || item.url })).slice(0, 6);
+    if (!sources.length) sources.push(...externalWebResults.slice(0, 6).map(item => ({ title: item.title, url: item.url })));
 
 
     await supabase.from('aura_conversation_archive').insert([{user_id:userId,role:'user',content:message.trim()},{user_id:userId,role:'model',content:reply}]);
