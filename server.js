@@ -517,23 +517,45 @@ app.post("/api/chat", async (req, res) => {
       const currentContent = [{ type: "input_text", text: message.trim() || "Please describe this photo in detail. Identify visible objects and any readable text. Do not guess uncertain details." }];
       if (image) currentContent.push({ type: "input_image", image_url: "data:" + image.mimeType + ";base64," + image.data });
       input.push({ role: "user", content: currentContent });
-      response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + OPENAI_API_KEY },
-        body: JSON.stringify({ model: OPENAI_MODEL, input, max_output_tokens: 384 }),
-        signal: AbortSignal.timeout(60000)
-      });
-      data = await response.json();
-      if (!response.ok) {
-        console.error("OpenAI API error:", data);
-        return res.status(response.status === 429 ? 429 : 502).json({
-          error: "OpenAI API request failed.",
-          providerStatus: response.status,
-          providerMessage: data?.error?.message || "Check OpenAI API billing, credits, and API key."
+      let openAIError = null;
+      try {
+        response = await fetch("https://api.openai.com/v1/responses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + OPENAI_API_KEY },
+          body: JSON.stringify({ model: OPENAI_MODEL, input, max_output_tokens: 384 }),
+          signal: AbortSignal.timeout(60000)
         });
+        const openAIData = await response.json();
+        if (response.ok) {
+          const openAIReply = (openAIData.output || []).flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text || "").join("\n") || openAIData.output_text || "";
+          data = { candidates: [{ content: { parts: [{ text: openAIReply }] }, groundingMetadata: {} }] };
+        } else {
+          openAIError = { status: response.status, message: openAIData?.error?.message || "OpenAI provider unavailable." };
+          console.error("OpenAI API error; trying Gemini fallback:", openAIData);
+        }
+      } catch (openAIRequestError) {
+        openAIError = { status: 0, message: openAIRequestError.message || "OpenAI network request failed." };
+        console.error("OpenAI request failed; trying Gemini fallback:", openAIRequestError.message);
       }
-      const openAIReply = (data.output || []).flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text || "").join("\n") || data.output_text || "";
-      data = { candidates: [{ content: { parts: [{ text: openAIReply }] }, groundingMetadata: {} }] };
+      if (openAIError) {
+        let geminiResponse;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          geminiResponse = await fetch(geminiUrl, geminiOptions);
+          if (geminiResponse.status === 429 || ![500, 502, 503, 504].includes(geminiResponse.status) || attempt === 1) break;
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        }
+        data = await geminiResponse.json();
+        if (!geminiResponse.ok) {
+          console.error("Gemini fallback error:", data);
+          const providerMessage = data?.error?.message || data?.error?.status || "Unknown provider error";
+          if (geminiResponse.status === 429) return res.status(429).json({
+            error: "AURA AI quota temporarily exhausted.",
+            providerStatus: 429,
+            providerMessage: "OpenAI credits available nahi hain aur Google AI Studio ki request limit bhi abhi khatam hai. AURA code theek hai; Google quota reset hone par dobara try karein."
+          });
+          return res.status(502).json({ error: "Both AI providers are currently unavailable.", providerStatus: geminiResponse.status, providerMessage });
+        }
+      }
     } else {
       for (let attempt = 0; attempt < 2; attempt++) {
         response = await fetch(geminiUrl, geminiOptions);
