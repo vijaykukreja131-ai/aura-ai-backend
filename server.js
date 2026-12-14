@@ -253,7 +253,7 @@ async function startAURA() {
    for (const sentence of chunks) {
     // Clean Markdown and decorative punctuation for speech only; keep the on-screen reply unchanged.
     const clean = sentence
-     .replace(/[*#_`~>|]/g, " ")
+     .replace(/[*#_\\x60~>|]/g, " ")
      .replace(/^\s*[-•]\s*/gm, "")
      .replace(/(?<!\d)\.(?!\d)/g, " ")
      .replace(/[,:;!?()[\]{}]/g, " ")
