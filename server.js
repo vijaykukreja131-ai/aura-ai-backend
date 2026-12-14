@@ -251,7 +251,14 @@ async function startAURA() {
    const chunks = String(text).match(/[^.!?।]+[.!?।]*/g) || [String(text)];
    speechQueue = [];
    for (const sentence of chunks) {
-    const clean = sentence.trim();
+    // Clean Markdown and decorative punctuation for speech only; keep the on-screen reply unchanged.
+    const clean = sentence
+     .replace(/[*#_`~>|]/g, " ")
+     .replace(/^\s*[-•]\s*/gm, "")
+     .replace(/(?<!\d)\.(?!\d)/g, " ")
+     .replace(/[,:;!?()[\]{}]/g, " ")
+     .replace(/\s+/g, " ")
+     .trim();
     if (!clean) continue;
     // Keep each Android TTS utterance short to prevent long replies being cut off.
     for (let i = 0; i < clean.length; i += 220) {
