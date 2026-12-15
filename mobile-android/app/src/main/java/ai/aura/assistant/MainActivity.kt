@@ -127,7 +127,7 @@ class MainActivity : Activity() {
         }
         password = EditText(this).apply {
             hint = "Password (minimum 6 characters)"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         authPanel.addView(email, params())
