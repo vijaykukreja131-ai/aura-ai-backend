@@ -1,4 +1,5 @@
 name: AURA Android build
+# Builds the installable Android debug APK on every mobile app update.
 
 on:
   workflow_dispatch:
