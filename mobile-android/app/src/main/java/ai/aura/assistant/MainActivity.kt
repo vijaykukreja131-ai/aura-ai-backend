@@ -85,7 +85,7 @@ class MainActivity : Activity() {
     private lateinit var password: EditText
     private lateinit var prompt: EditText
     private lateinit var answer: TextView
-    private lateinit var conversation: TextView
+    private lateinit var conversation: LinearLayout
     private val chatPrefs by lazy { getSharedPreferences("aura_chat_history_v1", MODE_PRIVATE) }
     private lateinit var status: TextView
     private val speechRequest = 101
@@ -161,14 +161,16 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
         }
-        conversation = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.rgb(24, 39, 65))
-            minHeight = 180
+        val chatScroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(17, 30, 52))
+            isFillViewport = true
         }
-        chatPanel.addView(conversation, params())
+        conversation = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+        }
+        chatScroll.addView(conversation)
+        chatPanel.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 })
         renderHistory()
         chatPanel.addView(prompt, params())
         chatPanel.addView(button("Ask AURA") { runCommand(prompt.text.toString()) }, params())
@@ -266,13 +268,34 @@ class MainActivity : Activity() {
 
     private fun renderHistory() {
         if (!::conversation.isInitialized) return
+        conversation.removeAllViews()
         val items = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
-        val lines = ArrayList<String>()
+        if (items.length() == 0) {
+            val welcome = TextView(this).apply { text = "Namaste! Main AURA hoon. Hindi ya English mein baat shuru karein."; setTextColor(Color.LTGRAY); textSize = 16f; setPadding(8, 18, 8, 18) }
+            conversation.addView(welcome)
+            return
+        }
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            lines.add(item.optString("role") + ": " + item.optString("message"))
+            val isUser = item.optString("role") == "You"
+            val bubble = TextView(this).apply {
+                text = item.optString("message")
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setPadding(14, 11, 14, 11)
+                maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                setBackgroundColor(if (isUser) Color.rgb(35, 79, 133) else Color.rgb(37, 52, 73))
+            }
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (isUser) Gravity.END else Gravity.START
+                setPadding(0, 5, 0, 5)
+                addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+                    width = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                })
+            }
+            conversation.addView(line)
         }
-        conversation.text = if (lines.isEmpty()) "Namaste! Main AURA hoon. Aap mujhse Hindi ya English mein baat kar sakte hain." else lines.joinToString("\\n\\n")
     }
     private fun speakAnswer() {
         val text = answer.text.toString().trim()
