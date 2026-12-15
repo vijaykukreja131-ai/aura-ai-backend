@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private lateinit var prompt: EditText
     private lateinit var answer: TextView
     private lateinit var conversation: LinearLayout
+    private lateinit var chatScroll: ScrollView
     private val chatPrefs by lazy { getSharedPreferences("aura_chat_history_v1", MODE_PRIVATE) }
     private lateinit var status: TextView
     private val speechRequest = 101
@@ -161,7 +162,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
         }
-        val chatScroll = ScrollView(this).apply {
+        chatScroll = ScrollView(this).apply {
             setBackgroundColor(Color.rgb(17, 30, 52))
             isFillViewport = true
         }
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
             setPadding(12, 12, 12, 12)
         }
         chatScroll.addView(conversation)
-        chatPanel.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 })
+        chatPanel.addView(chatScroll, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = 12 })
         renderHistory()
         chatPanel.addView(prompt, params())
         chatPanel.addView(button("Ask AURA") { runCommand(prompt.text.toString()) }, params())
@@ -200,6 +201,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun params() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 }
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
         text = label
