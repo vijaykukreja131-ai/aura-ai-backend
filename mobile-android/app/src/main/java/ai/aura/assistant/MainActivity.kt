@@ -10,6 +10,14 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import android.graphics.Color
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,9 +31,52 @@ private const val API_URL = "https://aura-ai-backend-bxsf.onrender.com"
 
 private data class AuraSession(val access: String, val refresh: String)
 
+private class SessionVault(context: android.content.Context) {
+    private val prefs = context.getSharedPreferences("aura_session_v1", 0)
+    private val alias = "aura_session_key_v1"
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    fun save(session: AuraSession) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val plain = JSONObject().put("access", session.access).put("refresh", session.refresh)
+            .toString().toByteArray(Charsets.UTF_8)
+        prefs.edit().putString("encrypted", Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)).apply()
+    }
+
+    fun load(): AuraSession? {
+        val raw = prefs.getString("encrypted", null) ?: return null
+        return try {
+            val bytes = Base64.decode(raw, Base64.NO_WRAP)
+            require(bytes.size > 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            val data = JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+            AuraSession(data.getString("access"), data.getString("refresh"))
+        } catch (_: Exception) {
+            clear()
+            null
+        }
+    }
+
+    fun clear() { prefs.edit().remove("encrypted").apply() }
+}
+
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var session: AuraSession? = null
+    private lateinit var vault: SessionVault
     private lateinit var authPanel: LinearLayout
     private lateinit var chatPanel: LinearLayout
     private lateinit var email: EditText
@@ -37,6 +88,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        vault = SessionVault(applicationContext)
+        session = vault.load()
         buildUi()
         showSession()
     }
@@ -86,6 +139,7 @@ class MainActivity : Activity() {
         chatPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatPanel.addView(button("Sign out") {
             session = null
+            vault.clear()
             showSession()
         }, params())
         prompt = EditText(this).apply {
@@ -147,6 +201,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (access.isNotBlank() && refresh.isNotBlank()) {
                         session = AuraSession(access, refresh)
+                        vault.save(session!!)
                         showSession()
                         status.text = "AURA mein sign in ho gaya."
                     } else if (signUp) {
@@ -183,6 +238,7 @@ class MainActivity : Activity() {
                 if (result.first == 401) {
                     active = refresh(active)
                     session = active
+                    vault.save(active)
                     result = chat(active, question)
                 }
                 val statusCode = result.first
