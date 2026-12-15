@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private lateinit var conversation: LinearLayout
     private lateinit var chatScroll: ScrollView
     private val chatPrefs by lazy { getSharedPreferences("aura_chat_history_v1", MODE_PRIVATE) }
+    private var currentThreadId: String = ""
     private lateinit var status: TextView
     private val speechRequest = 101
     private var tts: TextToSpeech? = null
@@ -151,6 +152,8 @@ class MainActivity : Activity() {
         root.addView(authPanel)
 
         chatPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        chatPanel.addView(button("＋ New Chat") { createNewChat() }, params())
+        chatPanel.addView(button("Chat History") { showChatHistory() }, params())
         chatPanel.addView(button("Sign out") {
             session = null
             vault.clear()
@@ -180,7 +183,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Clear chat history?")
                 .setMessage("This clears the conversation shown on this phone. Your account archive on the server is not deleted.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear") { _, _ -> chatPrefs.edit().remove("messages").apply(); renderHistory() }
+                .setPositiveButton("Clear") { _, _ -> saveMessages(JSONArray()); renderHistory() }
                 .show()
         }, params())
         answer = TextView(this).apply {
@@ -258,20 +261,93 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun ensureThreads(): JSONArray {
+        val saved = chatPrefs.getString("threads", null)
+        if (saved != null) return try { JSONArray(saved) } catch (_: Exception) { JSONArray() }
+        val legacy = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
+        val threads = JSONArray()
+        val id = "chat-" + System.currentTimeMillis()
+        threads.put(JSONObject().put("id", id).put("title", "Previous chat").put("messages", legacy))
+        currentThreadId = id
+        chatPrefs.edit().putString("threads", threads.toString()).putString("current_thread", id).remove("messages").apply()
+        return threads
+    }
+
+    private fun activeThread(threads: JSONArray = ensureThreads()): JSONObject {
+        val id = currentThreadId.ifBlank { chatPrefs.getString("current_thread", "").orEmpty() }
+        for (i in 0 until threads.length()) {
+            val thread = threads.optJSONObject(i) ?: continue
+            if (thread.optString("id") == id) { currentThreadId = id; return thread }
+        }
+        val created = JSONObject().put("id", "chat-" + System.currentTimeMillis()).put("title", "New chat").put("messages", JSONArray())
+        threads.put(created)
+        currentThreadId = created.getString("id")
+        chatPrefs.edit().putString("current_thread", currentThreadId).apply()
+        return created
+    }
+
+    private fun saveThreads(threads: JSONArray) {
+        chatPrefs.edit().putString("threads", threads.toString()).putString("current_thread", currentThreadId).apply()
+    }
+
+    private fun saveMessages(messages: JSONArray) {
+        val threads = ensureThreads()
+        activeThread(threads).put("messages", messages)
+        saveThreads(threads)
+    }
+
+    private fun createNewChat() {
+        val threads = ensureThreads()
+        val created = JSONObject().put("id", "chat-" + System.currentTimeMillis()).put("title", "New chat").put("messages", JSONArray())
+        threads.put(created)
+        currentThreadId = created.getString("id")
+        saveThreads(threads)
+        answer.text = "AURA ka jawab yahan dikhega."
+        prompt.setText("")
+        renderHistory()
+        status.text = "Nayi conversation shuru ho gayi."
+    }
+
+    private fun showChatHistory() {
+        val threads = ensureThreads()
+        val labels = ArrayList<String>()
+        val ids = ArrayList<String>()
+        for (i in threads.length() - 1 downTo 0) {
+            val thread = threads.optJSONObject(i) ?: continue
+            ids.add(thread.optString("id"))
+            val messages = thread.optJSONArray("messages") ?: JSONArray()
+            val preview = if (messages.length() > 0) messages.optJSONObject(0)?.optString("message").orEmpty() else "No messages yet"
+            labels.add(thread.optString("title", "Chat") + " — " + preview.take(42))
+        }
+        if (labels.isEmpty()) return
+        AlertDialog.Builder(this).setTitle("Your conversations")
+            .setItems(labels.toTypedArray()) { _, which ->
+                currentThreadId = ids[which]
+                saveThreads(threads)
+                answer.text = "Conversation opened."
+                renderHistory()
+            }.setNegativeButton("Close", null).show()
+    }
+
     private fun addHistory(role: String, message: String) {
-        val items = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
+        val threads = ensureThreads()
+        val thread = activeThread(threads)
+        val items = thread.optJSONArray("messages") ?: JSONArray()
         items.put(JSONObject().put("role", role).put("message", message))
         val trimmed = JSONArray()
         val start = (items.length() - 40).coerceAtLeast(0)
         for (i in start until items.length()) trimmed.put(items.getJSONObject(i))
-        chatPrefs.edit().putString("messages", trimmed.toString()).apply()
+        thread.put("messages", trimmed)
+        if (thread.optString("title") == "New chat" && role == "You") thread.put("title", message.take(28).ifBlank { "New chat" })
+        saveThreads(threads)
         renderHistory()
     }
 
     private fun renderHistory() {
         if (!::conversation.isInitialized) return
         conversation.removeAllViews()
-        val items = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
+        val threads = ensureThreads()
+        val items = activeThread(threads).optJSONArray("messages") ?: JSONArray()
         if (items.length() == 0) {
             val welcome = TextView(this).apply { text = "Namaste! Main AURA hoon. Hindi ya English mein baat shuru karein."; setTextColor(Color.LTGRAY); textSize = 16f; setPadding(8, 18, 8, 18) }
             conversation.addView(welcome)
@@ -281,23 +357,17 @@ class MainActivity : Activity() {
             val item = items.optJSONObject(i) ?: continue
             val isUser = item.optString("role") == "You"
             val bubble = TextView(this).apply {
-                text = item.optString("message")
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                setPadding(14, 11, 14, 11)
+                text = item.optString("message"); textSize = 15f; setTextColor(Color.WHITE); setPadding(14, 11, 14, 11)
                 maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
                 setBackgroundColor(if (isUser) Color.rgb(35, 79, 133) else Color.rgb(37, 52, 73))
             }
             val line = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = if (isUser) Gravity.END else Gravity.START
-                setPadding(0, 5, 0, 5)
-                addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
-                    width = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-                })
+                orientation = LinearLayout.HORIZONTAL; gravity = if (isUser) Gravity.END else Gravity.START; setPadding(0, 5, 0, 5)
+                addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = (resources.displayMetrics.widthPixels * 0.78f).toInt() })
             }
             conversation.addView(line)
         }
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
     private fun speakAnswer() {
         val text = answer.text.toString().trim()
