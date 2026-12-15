@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
@@ -85,17 +86,26 @@ class MainActivity : Activity() {
     private lateinit var answer: TextView
     private lateinit var status: TextView
     private val speechRequest = 101
+    private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         vault = SessionVault(applicationContext)
         session = vault.load()
+        tts = TextToSpeech(applicationContext) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale("hi", "IN")
+        }
         buildUi()
         showSession()
     }
 
     override fun onDestroy() {
         worker.shutdown()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
         super.onDestroy()
     }
 
@@ -158,6 +168,7 @@ class MainActivity : Activity() {
             setPadding(0, 22, 0, 18)
         }
         chatPanel.addView(answer, params())
+        chatPanel.addView(button("🔊 Speak answer") { speakAnswer() }, params())
         root.addView(chatPanel)
         status = TextView(this).apply {
             textSize = 14f
@@ -222,6 +233,20 @@ class MainActivity : Activity() {
             val v = authPanel.getChildAt(i)
             if (v is Button) v.isEnabled = enabled
         }
+    }
+
+    private fun speakAnswer() {
+        val text = answer.text.toString().trim()
+        if (text.isBlank() || text == "AURA ka jawab yahan dikhega." || text == "AURA is thinking...") {
+            status.text = "Pehle AURA ka jawab aane dein."
+            return
+        }
+        if (!ttsReady || tts == null) {
+            status.text = "Hindi voice abhi ready nahi hai. Thodi der baad try karein."
+            return
+        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aura_answer")
+        status.text = "AURA jawab bol raha hai."
     }
 
     private fun askAura(raw: String) {
