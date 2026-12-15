@@ -329,9 +329,12 @@ class MainActivity : Activity() {
             }.setNegativeButton("Close", null).show()
     }
 
-    private fun addHistory(role: String, message: String) {
+    private fun addHistory(role: String, message: String, targetThreadId: String? = null) {
         val threads = ensureThreads()
-        val thread = activeThread(threads)
+        val thread = if (targetThreadId == null) activeThread(threads) else {
+            (0 until threads.length()).mapNotNull { threads.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == targetThreadId } ?: activeThread(threads)
+        }
         val items = thread.optJSONArray("messages") ?: JSONArray()
         items.put(JSONObject().put("role", role).put("message", message))
         val trimmed = JSONArray()
@@ -390,7 +393,8 @@ class MainActivity : Activity() {
         if (current == null) { status.text = "Pehle sign in karein."; return }
         status.text = "AURA soch raha hai..."
         answer.text = "AURA is thinking..."
-        addHistory("You", question)
+        val requestThreadId = currentThreadId
+        addHistory("You", question, requestThreadId)
         worker.execute {
             try {
                 var active = current
@@ -405,7 +409,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (statusCode in 200..299) {
                         answer.text = result.second.optString("reply", "No reply received.")
-                        addHistory("AURA", answer.text.toString())
+                        addHistory("AURA", answer.text.toString(), requestThreadId)
                         status.text = "Reply received."
                     } else {
                         answer.text = result.second.optString("error", "Request failed ($statusCode).")
