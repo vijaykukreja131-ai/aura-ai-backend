@@ -1,29 +1,34 @@
-# AURA AI Android — first mobile MVP
+# AURA AI Android — starter build
 
-This starter Android app adds voice/text commands to open a small, explicit list of installed apps.
+Yeh purane AURA AI project ka Android starter hai. Yeh abhi source code hai, compiled ya device-tested APK nahi.
 
-## Supported commands
-- YouTube kholo
-- WhatsApp kholo
-- Chrome kholo
-- Google Maps kholo
-- Gmail kholo
-- Camera kholo
-- Phone kholo
-- Google par Nagpur weather search karo
+## Abhi kya kar sakta hai
+- Text command type karna.
+- Phone ke speech recognizer se Hindi voice command lena.
+- YouTube, WhatsApp, Chrome, Maps, Gmail, Camera aur Phone open karna (agar installed hon).
+- Google search kholna.
+- WhatsApp message ka draft tayyar karna. AURA confirmation maangta hai, phir WhatsApp share screen kholta hai. Aap recipient choose karte hain, message check karte hain aur khud Send dabate hain. AURA background mein message send nahi karta.
 
-The app only launches these listed apps or opens a Google search. It does not read messages, send messages, tap arbitrary controls, access files, or make payments.
+## Example commands
+- `YouTube kholo`
+- `WhatsApp kholo`
+- `Google par Nagpur weather search karo`
+- `WhatsApp message: Hello Amit`
 
-## Build APK
-1. Install Android Studio on a Windows/Mac computer.
-2. Open the `mobile-android` folder in Android Studio.
-3. Let Gradle sync finish (Android Studio may download Gradle/SDK components).
-4. Choose Build > Build Bundle(s) / APK(s) > Build APK(s).
-5. Install the generated debug APK on your Android phone.
+WhatsApp message ke liye abhi exact format `WhatsApp message: <message>` use karein. Recipient WhatsApp mein manually select karna hoga.
 
-## Next milestones
-1. Connect the existing authenticated AURA chat/backend.
-2. Add Android Accessibility-based actions only after explicit user opt-in, with visible controls and confirmation for sensitive actions.
-3. Add app settings and Hindi/English language selection.
+## APK kaise build karein
+1. Windows/Mac computer par Android Studio install karein.
+2. GitHub repository download karein ya clone karein.
+3. Android Studio mein repository ka `mobile-android` folder open karein.
+4. Gradle sync complete hone dein.
+5. Build > Build Bundle(s) / APK(s) > Build APK(s) select karein.
+6. Generated debug APK phone par install karke test karein.
 
-This is source code, not a compiled or tested APK yet.
+## Abhi baaki hai
+- Native Supabase login aur existing AURA backend chat se secure connection.
+- Natural language command understanding (jaise "Amit ko WhatsApp par hello bhejo").
+- App ko real phone par build/test karna.
+- Windows agent ka separate test.
+
+API secret keys Android app mein kabhi na daalein. OpenAI/Gemini keys sirf backend hosting ke environment secrets mein rakhein. APK banane aur real device test ke baad hi ise ready keh sakte hain.
