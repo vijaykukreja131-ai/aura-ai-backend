@@ -9,6 +9,7 @@ This is the continuation of the original AURA AI project. The native Android sta
 - Authenticated requests to the existing `POST /api/chat` endpoint.
 - Access-token refresh and one retry after HTTP 401.
 - Hindi system speech recognition.
+- Native Hindi text-to-speech playback through a `Speak answer` button.
 - Typed and spoken commands use the same local command handler.
 - Explicit app shortcuts for YouTube, WhatsApp, Chrome, Maps, Gmail, Camera and Phone.
 - Google search shortcut.
