@@ -149,7 +149,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.LTGRAY)
         }
         chatPanel.addView(prompt, params())
-        chatPanel.addView(button("Ask AURA") { askAura(prompt.text.toString()) }, params())
+        chatPanel.addView(button("Ask AURA") { runCommand(prompt.text.toString()) }, params())
         chatPanel.addView(button("🎙 Speak to AURA") { startVoice() }, params())
         answer = TextView(this).apply {
             text = "AURA ka jawab yahan dikhega."
