@@ -122,7 +122,7 @@ class MainActivity : Activity() {
         authPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         email = EditText(this).apply {
             hint = "Email address"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
         password = EditText(this).apply {
