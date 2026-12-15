@@ -26,10 +26,10 @@ Yeh original AURA AI project ka Android app hai. APK build ho sakti hai, lekin r
 WhatsApp message ke liye abhi exact format `WhatsApp message: <message>` use karein. AURA message apne aap send nahi karta.
 
 ## Abhi baaki hai
-- Latest source change ke baad fresh APK build verify karna.
+- Latest source changes ke baad fresh APK build verify karna.
 - Real Android phone par Supabase login, session restore, AI reply aur memory continuity test karna.
 - Native chat history screen.
-- Native AI voice reply (TTS).
+- Native Hindi TTS playback through Speak answer; selected conversation reply is restored for playback.
 - Native image upload.
 - Better natural-language phone-action planning with confirmation.
 - Windows agent ka separate test aur baad mein shared AURA account/backend se integration.
