@@ -2,6 +2,13 @@
 
 Yeh purane AURA AI project ka Android starter hai. Yeh abhi source code hai, compiled ya device-tested APK nahi.
 
+## Current connected features
+- Supabase email/password signup aur sign-in.
+- Access/refresh tokens Android Keystore-backed AES-GCM encryption ke saath local save hote hain.
+- Existing AURA backend ke `/api/chat` endpoint se authenticated AI chat.
+- Session refresh aur backend par account-specific conversation/memory ka reuse.
+- Hindi speech recognition se command input; unknown questions AURA AI backend par bheje jaate hain.
+
 ## Abhi kya kar sakta hai
 - Supabase email/password se account create aur sign in karna.
 - Login session ko Android Keystore se encrypt karke phone par save karna; sign out par session clear hota hai.
@@ -27,6 +34,11 @@ WhatsApp message ke liye abhi exact format `WhatsApp message: <message>` use kar
 - WhatsApp draft par confirmation hota hai; recipient aur Send user khud choose karta hai.
 - Android native app mein abhi background wake-word listening, contact/message reading, unattended UI control ya payment execution nahi hai.
 - Backend deployment aur Supabase project ki live configuration alag se verify karni hogi.
+
+## Security aur limitations
+- App mein sirf Supabase publishable key hai; service-role key aur OpenAI/Gemini provider secrets server-side hi rehte hain.
+- WhatsApp draft par confirmation hota hai; recipient aur Send user khud choose karta hai.
+- Background wake-word listening, contacts/messages reading, unattended UI control aur payment execution native app mein enabled nahi hain.
 
 ## APK kaise build karein
 1. Windows/Mac computer par Android Studio install karein.
