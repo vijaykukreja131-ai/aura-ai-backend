@@ -1,52 +1,45 @@
-# AURA AI — build status and next milestones
+# AURA AI — current build status
 
-This repository remains the single AURA AI project. The Android app is an early native starter, not a finished APK.
+This is the continuation of the original AURA AI project. The native Android starter is connected in source to the existing Supabase project and AURA backend.
 
-## Current Android starter
+## Android app currently implemented
+- Supabase email/password sign-up and sign-in.
+- Access and refresh tokens encrypted locally with Android Keystore AES-GCM.
+- Session restore after app restart and sign-out clearing the local session.
+- Authenticated requests to the existing `POST /api/chat` endpoint.
+- Access-token refresh and one retry after HTTP 401.
+- Hindi system speech recognition.
+- Typed and spoken commands use the same local command handler.
+- Explicit app shortcuts for YouTube, WhatsApp, Chrome, Maps, Gmail, Camera and Phone.
+- Google search shortcut.
+- WhatsApp draft flow with confirmation; user selects recipient, reviews and sends manually.
+- Unknown/general questions are sent to AURA's AI backend.
 
-- Native Android screen with text command input.
-- Android speech-to-text using the system speech recognizer (Hindi locale requested).
-- Opens an explicit allowlist: YouTube, WhatsApp, Chrome, Maps, Gmail, Camera and Phone.
-- Opens Google search for a spoken/typed search command.
-- Can prepare a WhatsApp text draft after an in-app confirmation. Android opens WhatsApp with the text; the user must choose the recipient, review it and press Send. AURA does not send messages silently or read contacts.
+## Latest build milestone
+- GitHub Actions debug APK build previously completed successfully.
+- The debug APK artifact was uploaded as `aura-android-debug`.
+- A later source change routes typed commands through the same handler as voice commands; this automatically triggers a fresh Android build.
+- A successful compile is not proof of real-device functionality.
 
-Example commands:
-- `YouTube kholo`
-- `WhatsApp kholo`
-- `Google par Nagpur weather search karo`
-- `WhatsApp message: Hello Amit`
+## Not yet verified / not finished
+- Latest post-change APK build result must be checked.
+- Native sign-in, session refresh, chat response and private memory must be tested end-to-end on a real Android device.
+- Hindi/English speech recognition quality varies by device and installed speech service.
+- Chat history screen, spoken AI replies (TTS), image upload in native app, robust natural-language action planning and user-confirmed additional phone actions are not implemented natively yet.
+- Background wake-word listening is not implemented natively.
+- Windows desktop agent remains a separate prototype and needs its own test.
 
-## Existing web/backend app
+## Security boundaries
+- Supabase publishable key is client-side; never place Supabase service-role or OpenAI/Gemini/Tavily secret keys in Android source.
+- WhatsApp sending and payments must remain user-confirmed. The app must not silently send messages or approve payments.
+- Keep authentication tokens encrypted and never print them in logs or share them in chat.
 
-- Express backend entry point: `server.js`
-- Existing browser app: `/test`
-- Authenticated chat endpoint: `POST /api/chat`
-- Existing chat endpoint expects a valid Supabase user access token in the Authorization Bearer header.
-- AI provider keys stay on the server as environment variables. Never put OpenAI or Gemini secret keys in the Android app or commit them to Git.
+## Next verification sequence
+1. Confirm the fresh GitHub Actions build succeeds after the latest code change.
+2. Download the latest debug APK artifact and test on a real Android phone.
+3. Verify sign-up/sign-in, app restart session restore, chat response, memory continuity, expired-session refresh and network error handling.
+4. Fix any runtime failures before adding more features.
+5. Add native TTS and chat history, then improve safe phone-action handling.
+6. Validate Windows integration separately.
 
-## Not finished yet
-
-- Android app has not been built into an APK or device-tested in this repository workflow.
-- Native Android login and secure connection to the existing authenticated chat endpoint still need to be implemented.
-- The app does not yet understand free-form AI commands such as "Amit ko WhatsApp par message bhejo" end-to-end; current WhatsApp draft command uses the explicit format above.
-- Contact lookup, background wake-word listening, arbitrary screen tapping, file access, and unattended actions are not implemented.
-- Windows desktop agent is a separate early prototype and has not been validated on a Windows PC.
-
-## Completion plan
-
-1. Verify backend health and configured provider environment variables on the actual hosting service.
-2. Add native Android sign-in using Supabase's supported Android client and connect chat requests to `/api/chat` with the user's access token.
-3. Add a command interpreter that proposes an action, explains what it will do, and requires confirmation for messaging or other sensitive actions.
-4. Add optional Android AccessibilityService only as an explicitly enabled feature with a persistent disclosure/stop control. Keep message sending and payments under user confirmation.
-5. Build debug/release APKs, install on a real Android phone, and test voice, network failures, login expiry, app-not-installed cases and Hindi/English commands.
-6. Validate the Windows agent separately and then connect both clients to the same authenticated AURA backend and user memory.
-
-## Required configuration before a real end-to-end test
-
-- A deployed HTTPS backend URL.
-- Supabase project URL and client-safe publishable/anon key for the Android client.
-- Supabase Auth configured for the intended sign-in method.
-- Server-side AI provider key(s), and any optional search provider key, configured only in the hosting provider's secret/environment settings.
-- Android Studio and Android SDK on a computer to build the APK.
-
-Do not share passwords, OTPs, access tokens or provider secret keys in chat.
+Do not call AURA finished until the real-device tests pass.
