@@ -4,7 +4,6 @@ Only opens an explicit allowlist of apps and websites. It never runs arbitrary s
 Run: py agent.py
 """
 import json
-import os
 import re
 import subprocess
 import webbrowser
@@ -37,8 +36,7 @@ def handle_command(text):
         return {"ok": False, "message": "Command khaali hai."}
     low = text.lower()
 
-    # Open known apps only; no arbitrary command execution.
-    match = re.search(r"(?:open|kholo|khol do|chalao)\\s+(.+)$", low)
+    match = re.search(r"(?:open|kholo|khol do|chalao)\s+(.+)$", low)
     if match:
         target = match.group(1).strip().rstrip(".")
         if target in APP_COMMANDS:
@@ -49,7 +47,7 @@ def handle_command(text):
             return {"ok": True, "message": target.title() + " browser mein open kar diya."}
         return {"ok": False, "message": "Ye app abhi safe allowlist mein nahi hai: " + target}
 
-    match = re.search(r"(?:search|google|dhundo| खोजो)\\s+(.+)$", text, re.I)
+    match = re.search(r"(?:search|google|dhundo| खोजो)\s+(.+)$", text, re.I)
     if match:
         query = match.group(1).strip()
         webbrowser.open("https://www.google.com/search?q=" + quote_plus(query))
