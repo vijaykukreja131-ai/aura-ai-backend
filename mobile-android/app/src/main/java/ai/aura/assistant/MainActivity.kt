@@ -324,7 +324,13 @@ class MainActivity : Activity() {
             .setItems(labels.toTypedArray()) { _, which ->
                 currentThreadId = ids[which]
                 saveThreads(threads)
-                answer.text = "Conversation opened."
+                val selectedMessages = activeThread(threads).optJSONArray("messages") ?: JSONArray()
+                var lastReply = ""
+                for (i in 0 until selectedMessages.length()) {
+                    val item = selectedMessages.optJSONObject(i) ?: continue
+                    if (item.optString("role") == "AURA") lastReply = item.optString("message")
+                }
+                answer.text = lastReply.ifBlank { "Is conversation mein abhi AURA ka jawab nahi hai." }
                 renderHistory()
             }.setNegativeButton("Close", null).show()
     }
