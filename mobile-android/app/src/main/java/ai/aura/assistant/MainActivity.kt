@@ -20,6 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.OutputStreamWriter
@@ -84,6 +85,8 @@ class MainActivity : Activity() {
     private lateinit var password: EditText
     private lateinit var prompt: EditText
     private lateinit var answer: TextView
+    private lateinit var conversation: TextView
+    private val chatPrefs by lazy { getSharedPreferences("aura_chat_history_v1", MODE_PRIVATE) }
     private lateinit var status: TextView
     private val speechRequest = 101
     private var tts: TextToSpeech? = null
@@ -158,9 +161,25 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
         }
+        conversation = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(Color.rgb(24, 39, 65))
+            minHeight = 180
+        }
+        chatPanel.addView(conversation, params())
+        renderHistory()
         chatPanel.addView(prompt, params())
         chatPanel.addView(button("Ask AURA") { runCommand(prompt.text.toString()) }, params())
         chatPanel.addView(button("🎙 Speak to AURA") { startVoice() }, params())
+        chatPanel.addView(button("Clear chat on this phone") {
+            AlertDialog.Builder(this).setTitle("Clear chat history?")
+                .setMessage("This clears the conversation shown on this phone. Your account archive on the server is not deleted.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ -> chatPrefs.edit().remove("messages").apply(); renderHistory() }
+                .show()
+        }, params())
         answer = TextView(this).apply {
             text = "AURA ka jawab yahan dikhega."
             textSize = 16f
@@ -235,6 +254,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun addHistory(role: String, message: String) {
+        val items = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
+        items.put(JSONObject().put("role", role).put("message", message))
+        val trimmed = JSONArray()
+        val start = (items.length() - 40).coerceAtLeast(0)
+        for (i in start until items.length()) trimmed.put(items.getJSONObject(i))
+        chatPrefs.edit().putString("messages", trimmed.toString()).apply()
+        renderHistory()
+    }
+
+    private fun renderHistory() {
+        if (!::conversation.isInitialized) return
+        val items = try { JSONArray(chatPrefs.getString("messages", "[]")) } catch (_: Exception) { JSONArray() }
+        val lines = ArrayList<String>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            lines.add(item.optString("role") + ": " + item.optString("message"))
+        }
+        conversation.text = if (lines.isEmpty()) "Namaste! Main AURA hoon. Aap mujhse Hindi ya English mein baat kar sakte hain." else lines.joinToString("\\n\\n")
+    }
     private fun speakAnswer() {
         val text = answer.text.toString().trim()
         if (text.isBlank() || text == "AURA ka jawab yahan dikhega." || text == "AURA is thinking...") {
@@ -256,6 +295,7 @@ class MainActivity : Activity() {
         if (current == null) { status.text = "Pehle sign in karein."; return }
         status.text = "AURA soch raha hai..."
         answer.text = "AURA is thinking..."
+        addHistory("You", question)
         worker.execute {
             try {
                 var active = current
@@ -270,6 +310,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (statusCode in 200..299) {
                         answer.text = result.second.optString("reply", "No reply received.")
+                        addHistory("AURA", answer.text.toString())
                         status.text = "Reply received."
                     } else {
                         answer.text = result.second.optString("error", "Request failed ($statusCode).")
