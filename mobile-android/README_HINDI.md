@@ -9,6 +9,7 @@ Yeh original AURA AI project ka Android app hai. APK build ho sakti hai, lekin r
 - Existing AURA backend ke `/api/chat` endpoint par authenticated AI chat.
 - HTTP 401 par refresh-token flow aur ek retry.
 - Hindi system speech recognition.
+- Native Hindi text-to-speech playback through a `Speak answer` button.
 - Typed aur spoken commands dono ek hi local command handler use karte hain.
 - YouTube, WhatsApp, Chrome, Maps, Gmail, Camera aur Phone open karne ke shortcuts (agar app installed ho).
 - Google search shortcut.
