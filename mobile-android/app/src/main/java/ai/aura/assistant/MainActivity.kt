@@ -89,6 +89,7 @@ class MainActivity : Activity() {
     private lateinit var chatScroll: ScrollView
     private val chatPrefs by lazy { getSharedPreferences("aura_chat_history_v1", MODE_PRIVATE) }
     private var currentThreadId: String = ""
+    private var pendingWhatsAppMessage: String? = null
     private lateinit var status: TextView
     private val speechRequest = 101
     private var tts: TextToSpeech? = null
@@ -495,6 +496,12 @@ class MainActivity : Activity() {
         val text = original.lowercase(Locale.ROOT)
         if (text.isBlank()) { status.text = "Pehle command boliye ya type kariye."; return }
         val messageMatch = Regex("""(?i)(?:whatsapp|whats\s*app).*?(?:message|msg)\s*[:：-]\s*(.+)$""").find(original)
+        if (text in setOf("send", "send it", "bhejo", "bhej do", "haan bhejo", "haan send karo")) {
+            val draft = pendingWhatsAppMessage
+            if (draft.isNullOrBlank()) { status.text = "Koi WhatsApp draft ready nahi hai."; return }
+            launchWhatsAppShare(draft)
+            return
+        }
         if (messageMatch != null) { openWhatsAppDraft(messageMatch.groupValues[1].trim()); return }
 
         val target = text.removePrefix("please ").removePrefix("open ")
@@ -527,19 +534,21 @@ class MainActivity : Activity() {
 
     private fun openWhatsAppDraft(message: String) {
         if (message.isBlank()) { status.text = "Message text bhi likhein."; return }
-        AlertDialog.Builder(this).setTitle("WhatsApp message ready")
-            .setMessage("AURA draft kholega. Aap recipient select karke message check aur Send karenge. AURA apne aap message nahi bhejega.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue") { _, _ ->
-                try {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, message)
-                        setPackage("com.whatsapp")
-                    }
-                    startActivity(share)
-                    status.text = "WhatsApp khul gaya. Recipient select karke khud Send dabayein."
-                } catch (_: Exception) { status.text = "WhatsApp installed nahi hai ya open nahi hua." }
-            }.show()
+        pendingWhatsAppMessage = message
+        status.text = "WhatsApp draft ready. WhatsApp kholne ke liye Send boliye. Aakhri Send WhatsApp mein aap khud dabayenge."
+        if (ttsReady) tts?.speak("Message ready hai. WhatsApp kholne ke liye Send boliye. Final Send aap WhatsApp mein dabayenge.", TextToSpeech.QUEUE_FLUSH, null, "aura_whatsapp_ready")
+    }
+
+    private fun launchWhatsAppShare(message: String) {
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+                setPackage("com.whatsapp")
+            }
+            startActivity(share)
+            pendingWhatsAppMessage = null
+            status.text = "WhatsApp khul gaya. Recipient select karein aur final Send khud dabayein."
+        } catch (_: Exception) { status.text = "WhatsApp installed nahi hai ya open nahi hua." }
     }
 }
