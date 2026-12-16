@@ -500,17 +500,16 @@ class MainActivity : Activity() {
         val text = original.lowercase(Locale.ROOT)
         if (text.isBlank()) { status.text = "Pehle command boliye ya type kariye."; return }
         if (text in setOf("haan", "yes", "haan padhkar sunao", "padhkar sunao", "read it", "yes read it", "suna do")) {
-            val prefs = getSharedPreferences("aura_whatsapp_notifications", MODE_PRIVATE)
-            val pending = prefs.getString("pending_message", null)
+            val pending = PendingWhatsAppMessage.message
             if (pending.isNullOrBlank()) { status.text = "Koi naya WhatsApp message padhne ke liye nahi hai."; return }
-            prefs.edit().remove("pending_message").remove("pending_sender").apply()
+            PendingWhatsAppMessage.clear()
             answer.text = pending
             if (ttsReady) tts?.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "aura_incoming_whatsapp")
             status.text = "WhatsApp message padh raha hoon."
             return
         }
         if (text in setOf("nahi", "no", "mat padho", "not now", "no thanks")) {
-            getSharedPreferences("aura_whatsapp_notifications", MODE_PRIVATE).edit().remove("pending_message").remove("pending_sender").apply()
+            PendingWhatsAppMessage.clear()
             status.text = "Theek hai, message nahi padhunga."
             return
         }
