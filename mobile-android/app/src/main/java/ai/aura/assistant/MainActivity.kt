@@ -496,7 +496,7 @@ class MainActivity : Activity() {
         val text = original.lowercase(Locale.ROOT)
         if (text.isBlank()) { status.text = "Pehle command boliye ya type kariye."; return }
         val messageMatch = Regex("""(?i)(?:whatsapp|whats\s*app).*?(?:message|msg)\s*[:：-]\s*(.+)$""").find(original)
-        if (text in setOf("send", "send it", "bhejo", "bhej do", "haan bhejo", "haan send karo")) {
+        if (text in setOf("send", "send it", "please send", "please send it", "bhejo", "bhej do", "haan bhejo", "haan send karo", "haan send kar do")) {
             val draft = pendingWhatsAppMessage
             if (draft.isNullOrBlank()) { status.text = "Koi WhatsApp draft ready nahi hai."; return }
             launchWhatsAppShare(draft)
@@ -535,8 +535,8 @@ class MainActivity : Activity() {
     private fun openWhatsAppDraft(message: String) {
         if (message.isBlank()) { status.text = "Message text bhi likhein."; return }
         pendingWhatsAppMessage = message
-        status.text = "WhatsApp draft ready. WhatsApp kholne ke liye Send boliye. Aakhri Send WhatsApp mein aap khud dabayenge."
-        if (ttsReady) tts?.speak("Message ready hai. WhatsApp kholne ke liye Send boliye. Final Send aap WhatsApp mein dabayenge.", TextToSpeech.QUEUE_FLUSH, null, "aura_whatsapp_ready")
+        status.text = "Message ready hai. Kya main ise WhatsApp par khol doon? Voice button dabakar Please send boliye."
+        if (ttsReady) tts?.speak("Message ready hai. Kya main ise WhatsApp par khol doon? Agar haan, to Please send boliye. WhatsApp mein final Send aap khud dabayenge.", TextToSpeech.QUEUE_FLUSH, null, "aura_whatsapp_ready")
     }
 
     private fun launchWhatsAppShare(message: String) {
