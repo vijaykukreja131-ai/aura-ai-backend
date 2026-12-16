@@ -5,6 +5,12 @@ import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
+internal object PendingWhatsAppMessage {
+    @Volatile var sender: String? = null
+    @Volatile var message: String? = null
+    fun clear() { sender = null; message = null }
+}
+
 class WhatsAppNotificationListener : NotificationListenerService() {
     private var speaker: TextToSpeech? = null
     @Volatile private var ready = false
@@ -25,10 +31,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
         if (sender.isBlank() || message.isBlank()) return
 
-        getSharedPreferences("aura_whatsapp_notifications", MODE_PRIVATE).edit()
-            .putString("pending_sender", sender)
-            .putString("pending_message", message)
-            .apply()
+        PendingWhatsAppMessage.sender = sender
+        PendingWhatsAppMessage.message = message
 
         if (ready) {
             speaker?.speak(
