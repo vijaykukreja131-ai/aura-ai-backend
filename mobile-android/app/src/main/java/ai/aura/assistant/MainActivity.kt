@@ -155,6 +155,10 @@ class MainActivity : Activity() {
         chatPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatPanel.addView(button("＋ New Chat") { createNewChat() }, params())
         chatPanel.addView(button("Chat History") { showChatHistory() }, params())
+        chatPanel.addView(button("Enable WhatsApp message announcements") {
+            try { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { status.text = "Notification Access settings open nahi ho paayi." }
+        }, params())
         chatPanel.addView(button("Sign out") {
             session = null
             vault.clear()
@@ -495,6 +499,21 @@ class MainActivity : Activity() {
         val original = raw.trim()
         val text = original.lowercase(Locale.ROOT)
         if (text.isBlank()) { status.text = "Pehle command boliye ya type kariye."; return }
+        if (text in setOf("haan", "yes", "haan padhkar sunao", "padhkar sunao", "read it", "yes read it", "suna do")) {
+            val prefs = getSharedPreferences("aura_whatsapp_notifications", MODE_PRIVATE)
+            val pending = prefs.getString("pending_message", null)
+            if (pending.isNullOrBlank()) { status.text = "Koi naya WhatsApp message padhne ke liye nahi hai."; return }
+            prefs.edit().remove("pending_message").remove("pending_sender").apply()
+            answer.text = pending
+            if (ttsReady) tts?.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "aura_incoming_whatsapp")
+            status.text = "WhatsApp message padh raha hoon."
+            return
+        }
+        if (text in setOf("nahi", "no", "mat padho", "not now", "no thanks")) {
+            getSharedPreferences("aura_whatsapp_notifications", MODE_PRIVATE).edit().remove("pending_message").remove("pending_sender").apply()
+            status.text = "Theek hai, message nahi padhunga."
+            return
+        }
         val messageMatch = Regex("""(?i)(?:whatsapp|whats\s*app).*?(?:message|msg)\s*[:：-]\s*(.+)$""").find(original)
         if (text in setOf("send", "send it", "please send", "please send it", "bhejo", "bhej do", "haan bhejo", "haan send karo", "haan send kar do")) {
             val draft = pendingWhatsAppMessage
