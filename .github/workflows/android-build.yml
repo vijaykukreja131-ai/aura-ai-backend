@@ -16,6 +16,58 @@ permissions:
   contents: read
 
 jobs:
+
+  build-release-apk:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      AURA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURA_RELEASE_KEYSTORE_BASE64 }}
+      AURA_RELEASE_STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
+      AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+      AURA_RELEASE_KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
+    steps:
+      - name: Check release signing secrets
+        id: signing
+        shell: bash
+        run: |
+          if [[ -z "$AURA_RELEASE_KEYSTORE_BASE64" || -z "$AURA_RELEASE_STORE_PASSWORD" || -z "$AURA_RELEASE_KEY_ALIAS" || -z "$AURA_RELEASE_KEY_PASSWORD" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured. Debug build remains available."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        if: steps.signing.outputs.configured == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Prepare signing key
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          echo "$AURA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aura-release.jks"
+          echo "AURA_RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/aura-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: gradle -p mobile-android --no-daemon assembleRelease
+      - name: Upload signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-android-release
+          path: mobile-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
   build-debug-apk:
     runs-on: ubuntu-latest
     steps:
